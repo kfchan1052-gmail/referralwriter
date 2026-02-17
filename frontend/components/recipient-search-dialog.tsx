@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 
-const API_URL = "http://localhost:3000"
+const API_URL = "http://localhost:3003"
 
 interface SearchResult {
   prac_id: number
@@ -71,7 +71,7 @@ export function RecipientSearchDialog({
     setSearched(false)
 
     try {
-      const response = await fetch(`${API_URL}/api/recommend`, {
+      const response = await fetch(`${API_URL}/api/search/recommend`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(params),
