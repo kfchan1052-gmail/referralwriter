@@ -1,5 +1,6 @@
 "use client"
 
+import { RecipientSearchDialog } from "@/components/recipient-search-dialog"
 import { useLetterData } from "@/lib/letter-context"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -120,8 +121,42 @@ export function ControlPanel() {
   const [isDictatingBody, setIsDictatingBody] = useState(false)
   const [isDictatingPatient, setIsDictatingPatient] = useState(false)
   const [isEditingUserInfo, setIsEditingUserInfo] = useState(false)
+  const [isSearchOpen, setIsSearchOpen] = useState(false)
+  const [isCC2SearchOpen, setIsCC2SearchOpen] = useState(false)
   const recognitionRef = useRef<SpeechRecognition | null>(null)
 
+
+  function handleRecipientSelect(result: any) {
+    updateField("recipientSalutation", result.salutation || "Dr")
+    updateField("recipientFirstName", result.first_name || "")
+    updateField("recipientLastName", result.last_name || "")
+    updateField("recipientSpeciality", result.speciality || "")
+    updateField("recipientClinicName", result.practice_name || "")
+    updateField("recipientClinicAddressLine1",
+      [result.street_no, result.street_name, result.street_type]
+        .filter(Boolean).join(" "))
+    updateField("recipientClinicAddressLine2",
+      [result.suburb, result.post_code]
+        .filter(Boolean).join(" "))
+    updateField("recipientPhone", result.practitioner_phone_no || "")
+    updateField("recipientEmail", result.practitioner_email || "")
+  }
+
+  function handleCC2Select(result: any) {
+    updateField("cc2Salutation", result.salutation || "Dr")
+    updateField("cc2FirstName", result.first_name || "")
+    updateField("cc2LastName", result.last_name || "")
+    updateField("cc2Speciality", result.speciality || "")
+    updateField("cc2ClinicName", result.practice_name || "")
+    updateField("cc2ClinicAddressLine1",
+      [result.street_no, result.street_name, result.street_type]
+        .filter(Boolean).join(" "))
+    updateField("cc2ClinicAddressLine2",
+      [result.suburb, result.post_code]
+        .filter(Boolean).join(" "))
+    updateField("cc2Phone", result.practitioner_phone_no || "")
+    updateField("cc2Email", result.practitioner_email || "")
+  }
 
   function selectSender(senderId: string) {
     const sender = SAVED_SENDERS.find((s) => s.id === senderId)
@@ -631,7 +666,7 @@ export function ControlPanel() {
           <section>
             <div className="mb-2 flex items-center justify-between">
               <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Recipient Information</Label>
-              <Button variant="ghost" size="sm" className="h-6 px-2">
+              <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => setIsSearchOpen(true)}>
                 <Search className="mr-1 h-3 w-3" />
                 <span className="text-xs">Search</span>
               </Button>
@@ -754,7 +789,7 @@ export function ControlPanel() {
           <section>
             <div className="mb-2 flex items-center justify-between">
               <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">CC 2nd Recipient</Label>
-              <Button variant="ghost" size="sm" className="h-6 px-2">
+              <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => setIsCC2SearchOpen(true)}>
                 <Search className="mr-1 h-3 w-3" />
                 <span className="text-xs">Search</span>
               </Button>
@@ -1005,6 +1040,16 @@ export function ControlPanel() {
           </section>
         </div>
       </ScrollArea>
+      <RecipientSearchDialog
+        open={isSearchOpen}
+        onOpenChange={setIsSearchOpen}
+        onSelect={handleRecipientSelect}
+      />
+      <RecipientSearchDialog
+        open={isCC2SearchOpen}
+        onOpenChange={setIsCC2SearchOpen}
+        onSelect={handleCC2Select}
+      />
     </div>
   )
 }
