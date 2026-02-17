@@ -1,0 +1,132 @@
+"use client"
+
+import { createContext, useContext, useState, type ReactNode } from "react"
+
+export interface LetterData {
+  // Sender (header)
+  senderSalutation: string
+  senderFirstName: string
+  senderLastName: string
+  senderPostNominals: string
+  senderSpeciality: string
+  senderAhpraNumber: string
+  senderClinicName: string
+  senderAddressLine1: string
+  senderAddressLine2: string
+  senderPhone: string
+  senderEmail: string
+  senderProviderNumber: string
+  // Recipient
+  recipientSalutation: string
+  recipientFirstName: string
+  recipientLastName: string
+  recipientSpeciality: string
+  recipientClinicName: string
+  recipientClinicAddressLine1: string
+  recipientClinicAddressLine2: string
+  recipientPhone: string
+  recipientEmail: string
+  // CC 2nd Recipient
+  cc2Salutation: string
+  cc2FirstName: string
+  cc2LastName: string
+  cc2Speciality: string
+  cc2ClinicName: string
+  cc2ClinicAddressLine1: string
+  cc2ClinicAddressLine2: string
+  cc2Phone: string
+  cc2Email: string
+  // Patient
+  patientName: string
+  patientDOB: string
+  patientAddressLine1: string
+  patientAddressLine2: string
+  patientPhone: string
+  // Date
+  date: string
+  // Body
+  body: string
+  // Signature
+  signatureImage: string
+  // Footer
+  footerStyle: string
+  // Header style
+  headerStyle: string
+}
+
+const defaultData: LetterData = {
+  senderSalutation: "Dr",
+  senderFirstName: "Andrew",
+  senderLastName: "Chan",
+  senderPostNominals: "BDS MD FRACDS",
+  senderSpeciality: "Dentist / Medical Doctor",
+  senderAhpraNumber: "",
+  senderClinicName: "Adelaide Tooth Removals & Dental Implants",
+  senderAddressLine1: "480 Specialist Centre",
+  senderAddressLine2: "480 North East Rd, Windsor Gardens, SA 5082",
+  senderPhone: "(08) 8164 5546",
+  senderEmail: "adelaidetoothremovals@gmail.com",
+  senderProviderNumber: "419780XK",
+  recipientSalutation: "Dr",
+  recipientFirstName: "",
+  recipientLastName: "",
+  recipientSpeciality: "",
+  recipientClinicName: "",
+  recipientClinicAddressLine1: "",
+  recipientClinicAddressLine2: "",
+  recipientPhone: "",
+  recipientEmail: "",
+  cc2Salutation: "Dr",
+  cc2FirstName: "",
+  cc2LastName: "",
+  cc2Speciality: "",
+  cc2ClinicName: "",
+  cc2ClinicAddressLine1: "",
+  cc2ClinicAddressLine2: "",
+  cc2Phone: "",
+  cc2Email: "",
+  patientName: "",
+  patientDOB: "",
+  patientAddressLine1: "",
+  patientAddressLine2: "",
+  patientPhone: "",
+  date: new Date().toLocaleDateString("en-AU", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }),
+  body: "",
+  signatureImage: "",
+  footerStyle: "standard",
+  headerStyle: "classic",
+}
+
+interface LetterContextType {
+  data: LetterData
+  setData: (data: LetterData) => void
+  updateField: <K extends keyof LetterData>(key: K, value: LetterData[K]) => void
+}
+
+const LetterContext = createContext<LetterContextType | undefined>(undefined)
+
+export function LetterProvider({ children }: { children: ReactNode }) {
+  const [data, setData] = useState<LetterData>(defaultData)
+
+  const updateField = <K extends keyof LetterData>(key: K, value: LetterData[K]) => {
+    setData((prev) => ({ ...prev, [key]: value }))
+  }
+
+  return (
+    <LetterContext.Provider value={{ data, setData, updateField }}>
+      {children}
+    </LetterContext.Provider>
+  )
+}
+
+export function useLetterData() {
+  const context = useContext(LetterContext)
+  if (!context) {
+    throw new Error("useLetterData must be used within a LetterProvider")
+  }
+  return context
+}

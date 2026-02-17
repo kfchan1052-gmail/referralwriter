@@ -1,0 +1,1010 @@
+"use client"
+
+import { useLetterData } from "@/lib/letter-context"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { Separator } from "@/components/ui/separator"
+import {
+  Mic,
+  Search,
+  Pencil,
+  Plus,
+  X,
+  ImagePlus,
+  LogIn,
+} from "lucide-react"
+import { SignaturePad } from "@/components/signature-pad"
+import { useRef, useState } from "react"
+import { SpeechRecognition, SpeechRecognitionEvent } from "types/speech-recognition" // Assuming SpeechRecognition and SpeechRecognitionEvent are declared in a types file
+
+const SAVED_SENDERS = [
+  {
+    id: "chan-adelaide-tooth",
+    label: "Andrew Chan - Adelaide Tooth Removals",
+    salutation: "Dr",
+    firstName: "Andrew",
+    lastName: "Chan",
+    postNominals: "BDS MD FRACDS",
+    speciality: "Dentist / Medical Doctor",
+    clinicName: "Adelaide Tooth Removals & Dental Implants",
+    addressLine1: "480 Specialist Centre",
+    addressLine2: "480 North East Rd, Windsor Gardens, SA 5082",
+    phone: "(08) 8164 5546",
+    email: "adelaidetoothremovals@gmail.com",
+    providerNumber: "419780XK",
+  },
+  {
+    id: "chan-royal-adelaide",
+    label: "Andrew Chan - Royal Adelaide Hospital",
+    salutation: "Dr",
+    firstName: "Andrew",
+    lastName: "Chan",
+    postNominals: "BDS MD FRACDS",
+    speciality: "Dentist / Medical Doctor",
+    clinicName: "Royal Adelaide Hospital, Oral & Maxillofacial Surgery Department",
+    addressLine1: "Royal Adelaide Hospital, Oral & Maxillofacial Surgery Department",
+    addressLine2: "200 South Terrace, Adelaide, SA, 5000",
+    phone: "",
+    email: "andrew.chan@rah.sa.gov.au",
+    providerNumber: "419780XK",
+  },
+  {
+    id: "chan-health-partners",
+    label: "Andrew Chan - Health Partners, Modbury",
+    salutation: "Dr",
+    firstName: "Andrew",
+    lastName: "Chan",
+    postNominals: "BDS MD FRACDS",
+    speciality: "Dentist / Medical Doctor",
+    clinicName: "Health Partners Modbury",
+    addressLine1: "Health Partners, Modbury",
+    addressLine2: "56 Landers Rd, Modbury, SA 5087",
+    phone: "",
+    email: "admin@healthpartners.modbury.com.au",
+    providerNumber: "419780XK",
+  },
+]
+
+const SAVED_RECIPIENTS = [
+  {
+    id: "peter-smith",
+    label: "Dr Peter Smith (Cardiologist) - Eastern Neurology Group, Hawthorn, VIC",
+    salutation: "Dr",
+    firstName: "Peter",
+    lastName: "Smith",
+    clinicName: "Eastern Neurology Group",
+    clinicAddressLine1: "17 Eagles Rd, Hawthorn, VIC, 3245",
+    clinicAddressLine2: "",
+    phone: "(08) 9888 5454",
+    email: "paulsands@gmail.com",
+  },
+  {
+    id: "peter-solder",
+    label: "Dr Peter Solder (Cardiologist) - Heart Health, Essendon, VIC",
+    salutation: "Dr",
+    firstName: "Peter",
+    lastName: "Solder",
+    clinicName: "Heart Health",
+    clinicAddressLine1: "Tenyson Medical Centre",
+    clinicAddressLine2: "876 Main North Rd, Essendon, VIC 3012",
+    phone: "(08) 9866 9934",
+    email: "admin@hearthealth.com.au",
+  },
+  {
+    id: "paul-sands",
+    label: "Dr Paul Sands (Neurologist) - St Andrews Hospital, Glen Waverley, VIC",
+    salutation: "Dr",
+    firstName: "Paul",
+    lastName: "Sands",
+    clinicName: "Neurology Department",
+    clinicAddressLine1: "St Andrews Hospital",
+    clinicAddressLine2: "40 Easter Rd, Glen Waverley, VIC 3150",
+    phone: "(08) 8735 2231",
+    email: "paul.sands@standrews.com.au",
+  },
+]
+
+export function ControlPanel() {
+  const { data, updateField } = useLetterData()
+  const [isGlobalDictating, setIsGlobalDictating] = useState(false)
+  const [isDictatingBody, setIsDictatingBody] = useState(false)
+  const [isDictatingPatient, setIsDictatingPatient] = useState(false)
+  const [isEditingUserInfo, setIsEditingUserInfo] = useState(false)
+  const recognitionRef = useRef<SpeechRecognition | null>(null)
+
+
+  function selectSender(senderId: string) {
+    const sender = SAVED_SENDERS.find((s) => s.id === senderId)
+    if (!sender) return
+    updateField("senderClinicName", sender.clinicName)
+    updateField("senderAddressLine1", sender.addressLine1)
+    updateField("senderAddressLine2", sender.addressLine2)
+    updateField("senderPhone", sender.phone)
+    updateField("senderEmail", sender.email)
+    updateField("senderProviderNumber", sender.providerNumber)
+  }
+
+  function selectRecipient(recipientId: string) {
+    const recipient = SAVED_RECIPIENTS.find((r) => r.id === recipientId)
+    if (!recipient) return
+    updateField("recipientSalutation", recipient.salutation)
+    updateField("recipientFirstName", recipient.firstName)
+    updateField("recipientLastName", recipient.lastName)
+    updateField("recipientClinicName", recipient.clinicName)
+    updateField("recipientClinicAddressLine1", recipient.clinicAddressLine1)
+    updateField("recipientClinicAddressLine2", recipient.clinicAddressLine2)
+    updateField("recipientPhone", recipient.phone)
+    updateField("recipientEmail", recipient.email)
+  }
+
+  function selectCC2Recipient(recipientId: string) {
+    if (recipientId === "none") {
+      updateField("cc2Salutation", "")
+      updateField("cc2FirstName", "")
+      updateField("cc2LastName", "")
+      updateField("cc2ClinicName", "")
+      updateField("cc2ClinicAddressLine1", "")
+      updateField("cc2ClinicAddressLine2", "")
+      updateField("cc2Phone", "")
+      updateField("cc2Email", "")
+      return
+    }
+    const recipient = SAVED_RECIPIENTS.find((r) => r.id === recipientId)
+    if (!recipient) return
+    updateField("cc2Salutation", recipient.salutation)
+    updateField("cc2FirstName", recipient.firstName)
+    updateField("cc2LastName", recipient.lastName)
+    updateField("cc2ClinicName", recipient.clinicName)
+    updateField("cc2ClinicAddressLine1", recipient.clinicAddressLine1)
+    updateField("cc2ClinicAddressLine2", recipient.clinicAddressLine2)
+    updateField("cc2Phone", recipient.phone)
+    updateField("cc2Email", recipient.email)
+  }
+
+  function startBodyDictation() {
+    if (!("webkitSpeechRecognition" in window || "SpeechRecognition" in window)) {
+      alert("Speech recognition is not supported in this browser.")
+      return
+    }
+
+    const SpeechRecognitionClass =
+      (window as unknown as { SpeechRecognition?: typeof SpeechRecognition }).SpeechRecognition ||
+      (window as unknown as { webkitSpeechRecognition?: typeof SpeechRecognition }).webkitSpeechRecognition
+
+    if (!SpeechRecognitionClass) return
+
+    if (isDictatingBody) {
+      recognitionRef.current?.stop()
+      setIsDictatingBody(false)
+      return
+    }
+
+    const recognition = new SpeechRecognitionClass()
+    recognition.continuous = true
+    recognition.interimResults = false
+    recognition.lang = "en-AU"
+
+    recognition.onresult = (event: SpeechRecognitionEvent) => {
+      let transcript = ""
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) {
+          transcript += event.results[i][0].transcript
+        }
+      }
+      updateField("body", data.body + transcript)
+    }
+
+    recognition.onerror = () => {
+      setIsDictatingBody(false)
+    }
+
+    recognition.onend = () => {
+      setIsDictatingBody(false)
+    }
+
+    recognitionRef.current = recognition
+    recognition.start()
+    setIsDictatingBody(true)
+  }
+
+  function startPatientDictation() {
+    if (!("webkitSpeechRecognition" in window || "SpeechRecognition" in window)) {
+      alert("Speech recognition is not supported in this browser.")
+      return
+    }
+
+    const SpeechRecognitionClass =
+      (window as unknown as { SpeechRecognition?: typeof SpeechRecognition }).SpeechRecognition ||
+      (window as unknown as { webkitSpeechRecognition?: typeof SpeechRecognition }).webkitSpeechRecognition
+
+    if (!SpeechRecognitionClass) return
+
+    if (isDictatingPatient) {
+      recognitionRef.current?.stop()
+      setIsDictatingPatient(false)
+      return
+    }
+
+    const recognition = new SpeechRecognitionClass()
+    recognition.continuous = true
+    recognition.interimResults = false
+    recognition.lang = "en-AU"
+
+    recognition.onresult = (event: SpeechRecognitionEvent) => {
+      let transcript = ""
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) {
+          transcript += event.results[i][0].transcript
+        }
+      }
+      parsePatientDictation(transcript)
+    }
+
+    recognition.onerror = () => {
+      setIsDictatingPatient(false)
+    }
+
+    recognition.onend = () => {
+      setIsDictatingPatient(false)
+    }
+
+    recognitionRef.current = recognition
+    recognition.start()
+    setIsDictatingPatient(true)
+  }
+
+  function parsePatientDictation(text: string) {
+    const lower = text.toLowerCase()
+
+    const nameMatch = lower.match(/(?:name\s+(?:is\s+)?)?(.+?)(?:\s+born|\s+date of birth|\s+dob|\s+address|\s+phone|$)/i)
+    if (nameMatch && !lower.includes("born") && !lower.includes("address") && !lower.includes("phone")) {
+      updateField("patientName", text.trim())
+      return
+    }
+
+    const dobMatch = lower.match(/(?:born|dob|date of birth)\s+(?:is\s+)?(.+?)(?:\s+address|\s+phone|$)/i)
+    if (dobMatch) {
+      updateField("patientDOB", dobMatch[1].trim())
+    }
+
+    const addressMatch = lower.match(/address\s+(?:is\s+)?(.+?)(?:\s+phone|$)/i)
+    if (addressMatch) {
+      updateField("patientAddressLine1", addressMatch[1].trim())
+    }
+
+    const phoneMatch = lower.match(/phone\s+(?:(?:number|is)\s+)?(.+)/i)
+    if (phoneMatch) {
+      updateField("patientPhone", phoneMatch[1].trim())
+    }
+
+    if (!dobMatch && !addressMatch && !phoneMatch) {
+      updateField("patientName", text.trim())
+    }
+  }
+
+  function startGlobalDictation() {
+    if (!("webkitSpeechRecognition" in window || "SpeechRecognition" in window)) {
+      alert("Speech recognition is not supported in this browser.")
+      return
+    }
+
+    const SpeechRecognitionClass =
+      (window as unknown as { SpeechRecognition?: typeof SpeechRecognition }).SpeechRecognition ||
+      (window as unknown as { webkitSpeechRecognition?: typeof SpeechRecognition }).webkitSpeechRecognition
+
+    if (!SpeechRecognitionClass) return
+
+    if (isGlobalDictating) {
+      recognitionRef.current?.stop()
+      setIsGlobalDictating(false)
+      return
+    }
+
+    const recognition = new SpeechRecognitionClass()
+    recognition.continuous = true
+    recognition.interimResults = false
+    recognition.lang = "en-AU"
+
+    recognition.onresult = (event: SpeechRecognitionEvent) => {
+      let transcript = ""
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) {
+          transcript += event.results[i][0].transcript
+        }
+      }
+      // Parse the global dictation and fill fields
+      parseGlobalDictation(transcript)
+    }
+
+    recognition.onerror = () => {
+      setIsGlobalDictating(false)
+    }
+
+    recognition.onend = () => {
+      setIsGlobalDictating(false)
+    }
+
+    recognitionRef.current = recognition
+    recognition.start()
+    setIsGlobalDictating(true)
+  }
+
+  function parseGlobalDictation(text: string) {
+    const lower = text.toLowerCase()
+
+    // Try to extract recipient info
+    const recipientMatch = lower.match(/recipient\s+(?:is\s+)?(?:dr\.?\s+)?(.+?)(?:at|from|$)/i)
+    if (recipientMatch) {
+      const name = recipientMatch[1].trim().split(" ")
+      if (name.length >= 2) {
+        updateField("recipientFirstName", name[0])
+        updateField("recipientLastName", name.slice(1).join(" "))
+      }
+    }
+
+    // Try to extract patient info
+    const patientMatch = lower.match(/patient\s+(?:is\s+)?(.+?)(?:born|dob|date of birth|address|$)/i)
+    if (patientMatch) {
+      updateField("patientName", patientMatch[1].trim())
+    }
+
+    const dobMatch = lower.match(/(?:born|dob|date of birth)\s+(?:is\s+)?(.+?)(?:address|phone|$)/i)
+    if (dobMatch) {
+      updateField("patientDOB", dobMatch[1].trim())
+    }
+
+    // Otherwise append to body
+    if (!recipientMatch && !patientMatch && !dobMatch) {
+      updateField("body", data.body + " " + text)
+    }
+  }
+
+  return (
+    <div id="control-panel" className="flex h-full flex-col border-r border-border bg-card">
+      <div className="flex items-center justify-between border-b border-border px-4 py-3">
+        <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">Control Panel</h2>
+        <Button
+          variant={isGlobalDictating ? "default" : "outline"}
+          size="sm"
+          onClick={startGlobalDictation}
+          className={isGlobalDictating ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}
+        >
+          <Mic className="mr-1.5 h-3.5 w-3.5" />
+          {isGlobalDictating ? "Stop" : "Global Dictate"}
+        </Button>
+      </div>
+
+      <ScrollArea className="flex-1">
+        <div className="flex flex-col gap-6 p-4">
+          {/* User / Sender Information */}
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">User / Sender Information</Label>
+              <div className="flex gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2"
+                  onClick={() => setIsEditingUserInfo(!isEditingUserInfo)}
+                >
+                  <Pencil className="mr-1 h-3 w-3" />
+                  <span className="text-xs">{isEditingUserInfo ? "Done" : "Edit Info"}</span>
+                </Button>
+                <Button variant="ghost" size="sm" className="h-6 px-2">
+                  <LogIn className="mr-1 h-3 w-3" />
+                  <span className="text-xs">Login</span>
+                </Button>
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <div>
+                <Label className="text-xs text-muted-foreground">Salutation</Label>
+                {isEditingUserInfo ? (
+                  <Select
+                    value={data.senderSalutation}
+                    onValueChange={(val) => updateField("senderSalutation", val === "None" ? "" : val)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select salutation" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="None">None</SelectItem>
+                      <SelectItem value="Dr">Dr</SelectItem>
+                      <SelectItem value="Mr">Mr</SelectItem>
+                      <SelectItem value="Professor">Professor</SelectItem>
+                      <SelectItem value="Associate Professor">Associate Professor</SelectItem>
+                      <SelectItem value="Mrs">Mrs</SelectItem>
+                      <SelectItem value="Ms">Ms</SelectItem>
+                      <SelectItem value="Miss">Miss</SelectItem>
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input value={data.senderSalutation || "—"} readOnly className="bg-muted/50" />
+                )}
+              </div>
+              <div>
+                <Label htmlFor="senderFirstName" className="text-xs text-muted-foreground">First Name</Label>
+                <Input
+                  id="senderFirstName"
+                  value={data.senderFirstName}
+                  onChange={(e) => updateField("senderFirstName", e.target.value)}
+                  placeholder="First name"
+                  readOnly={!isEditingUserInfo}
+                  className={!isEditingUserInfo ? "bg-muted/50" : ""}
+                />
+              </div>
+              <div>
+                <Label htmlFor="senderLastName" className="text-xs text-muted-foreground">Last Name</Label>
+                <Input
+                  id="senderLastName"
+                  value={data.senderLastName}
+                  onChange={(e) => updateField("senderLastName", e.target.value)}
+                  placeholder="Last name"
+                  readOnly={!isEditingUserInfo}
+                  className={!isEditingUserInfo ? "bg-muted/50" : ""}
+                />
+              </div>
+              <div>
+                <Label htmlFor="senderPostNominals" className="text-xs text-muted-foreground">Post Nominals</Label>
+                <Input
+                  id="senderPostNominals"
+                  value={data.senderPostNominals}
+                  onChange={(e) => updateField("senderPostNominals", e.target.value)}
+                  placeholder="e.g. BDS MD FRACDS"
+                  readOnly={!isEditingUserInfo}
+                  className={!isEditingUserInfo ? "bg-muted/50" : ""}
+                />
+              </div>
+              <div>
+                <Label htmlFor="senderSpeciality" className="text-xs text-muted-foreground">Speciality / Profession</Label>
+                <Input
+                  id="senderSpeciality"
+                  value={data.senderSpeciality}
+                  onChange={(e) => updateField("senderSpeciality", e.target.value)}
+                  placeholder="Speciality or profession"
+                  readOnly={!isEditingUserInfo}
+                  className={!isEditingUserInfo ? "bg-muted/50" : ""}
+                />
+              </div>
+              <div>
+                <Label htmlFor="senderAhpraNumber" className="text-xs text-muted-foreground">AHPRA Number</Label>
+                <Input
+                  id="senderAhpraNumber"
+                  value={data.senderAhpraNumber}
+                  onChange={(e) => updateField("senderAhpraNumber", e.target.value)}
+                  placeholder="AHPRA registration number"
+                  readOnly={!isEditingUserInfo}
+                  className={!isEditingUserInfo ? "bg-muted/50" : ""}
+                />
+              </div>
+            </div>
+          </section>
+
+          <Separator />
+
+          {/* Sender Presets */}
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Sender Presets</Label>
+              <Button variant="ghost" size="sm" className="h-6 px-2">
+                <Pencil className="mr-1 h-3 w-3" />
+                <span className="text-xs">Add/Edit</span>
+              </Button>
+            </div>
+            <div className="flex flex-col gap-2">
+              <div>
+                <Label className="text-xs text-muted-foreground">Select Sender Preset</Label>
+                <Select defaultValue="chan-adelaide-tooth" onValueChange={selectSender}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose a sender preset" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SAVED_SENDERS.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="senderClinicName" className="text-xs text-muted-foreground">Clinic Name / Department Name</Label>
+                <Input
+                  id="senderClinicName"
+                  value={data.senderClinicName}
+                  onChange={(e) => updateField("senderClinicName", e.target.value)}
+                  placeholder="Clinic name"
+                />
+              </div>
+              <div>
+                <Label htmlFor="senderAddressLine1" className="text-xs text-muted-foreground">Clinic Address Line 1</Label>
+                <Input
+                  id="senderAddressLine1"
+                  value={data.senderAddressLine1}
+                  onChange={(e) => updateField("senderAddressLine1", e.target.value)}
+                  placeholder="Address line 1"
+                />
+              </div>
+              <div>
+                <Label htmlFor="senderAddressLine2" className="text-xs text-muted-foreground">Clinic Address Line 2</Label>
+                <Input
+                  id="senderAddressLine2"
+                  value={data.senderAddressLine2}
+                  onChange={(e) => updateField("senderAddressLine2", e.target.value)}
+                  placeholder="Address line 2"
+                />
+              </div>
+              <div>
+                <Label htmlFor="senderPhone" className="text-xs text-muted-foreground">Phone</Label>
+                <Input
+                  id="senderPhone"
+                  value={data.senderPhone}
+                  onChange={(e) => updateField("senderPhone", e.target.value)}
+                  placeholder="Phone number"
+                />
+              </div>
+              <div>
+                <Label htmlFor="senderEmail" className="text-xs text-muted-foreground">Email</Label>
+                <Input
+                  id="senderEmail"
+                  value={data.senderEmail}
+                  onChange={(e) => updateField("senderEmail", e.target.value)}
+                  placeholder="Email address"
+                />
+              </div>
+              <div>
+                <Label htmlFor="senderProviderNumber" className="text-xs text-muted-foreground">Provider Number</Label>
+                <Input
+                  id="senderProviderNumber"
+                  value={data.senderProviderNumber}
+                  onChange={(e) => updateField("senderProviderNumber", e.target.value)}
+                  placeholder="Provider number"
+                />
+              </div>
+            </div>
+          </section>
+
+          <Separator />
+
+          {/* Header Style */}
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Header Style</Label>
+              <Button variant="ghost" size="sm" className="h-6 px-2">
+                <Plus className="mr-1 h-3 w-3" />
+                <span className="text-xs">Add/Edit</span>
+              </Button>
+            </div>
+            <Select
+              value={data.headerStyle}
+              onValueChange={(val) => updateField("headerStyle", val)}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Select header style" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="classic">Classic</SelectItem>
+                <SelectItem value="modern">Modern</SelectItem>
+                <SelectItem value="minimal">Minimal</SelectItem>
+              </SelectContent>
+            </Select>
+          </section>
+
+          <Separator />
+
+          {/* Date */}
+          <section>
+            <Label className="mb-2 block text-xs font-medium text-muted-foreground uppercase tracking-wider">Date</Label>
+            <Input
+              type="date"
+              value={data.date.includes("-") ? data.date : ""}
+              onChange={(e) => {
+                const d = new Date(e.target.value)
+                updateField(
+                  "date",
+                  d.toLocaleDateString("en-AU", {
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                  })
+                )
+              }}
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              Formatted: {data.date}
+            </p>
+          </section>
+
+          <Separator />
+
+          {/* Recipient Information */}
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Recipient Information</Label>
+              <Button variant="ghost" size="sm" className="h-6 px-2">
+                <Search className="mr-1 h-3 w-3" />
+                <span className="text-xs">Search</span>
+              </Button>
+            </div>
+            <div className="flex flex-col gap-2">
+              <div>
+                <Label className="text-xs text-muted-foreground">Select Recipient</Label>
+                <Select onValueChange={selectRecipient}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose a recipient" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SAVED_RECIPIENTS.map((r) => (
+                      <SelectItem key={r.id} value={r.id}>
+                        {r.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Salutation</Label>
+                <Select
+                  value={data.recipientSalutation}
+                  onValueChange={(val) => updateField("recipientSalutation", val === "None" ? "" : val)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select salutation" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="None">None</SelectItem>
+                    <SelectItem value="Dr">Dr</SelectItem>
+                    <SelectItem value="Mr">Mr</SelectItem>
+                    <SelectItem value="Professor">Professor</SelectItem>
+                    <SelectItem value="Associate Professor">Associate Professor</SelectItem>
+                    <SelectItem value="Mrs">Mrs</SelectItem>
+                    <SelectItem value="Ms">Ms</SelectItem>
+                    <SelectItem value="Miss">Miss</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="recipientFirstName" className="text-xs text-muted-foreground">First Name</Label>
+                <Input
+                  id="recipientFirstName"
+                  value={data.recipientFirstName}
+                  onChange={(e) => updateField("recipientFirstName", e.target.value)}
+                  placeholder="First name"
+                />
+              </div>
+              <div>
+                <Label htmlFor="recipientLastName" className="text-xs text-muted-foreground">Last Name</Label>
+                <Input
+                  id="recipientLastName"
+                  value={data.recipientLastName}
+                  onChange={(e) => updateField("recipientLastName", e.target.value)}
+                  placeholder="Last name"
+                />
+              </div>
+              <div>
+                <Label htmlFor="recipientSpeciality" className="text-xs text-muted-foreground">Speciality / Profession</Label>
+                <Input
+                  id="recipientSpeciality"
+                  value={data.recipientSpeciality}
+                  onChange={(e) => updateField("recipientSpeciality", e.target.value)}
+                  placeholder="Speciality or profession"
+                />
+              </div>
+              <div>
+                <Label htmlFor="recipientClinicName" className="text-xs text-muted-foreground">Clinic Name / Department Name</Label>
+                <Input
+                  id="recipientClinicName"
+                  value={data.recipientClinicName}
+                  onChange={(e) => updateField("recipientClinicName", e.target.value)}
+                  placeholder="Clinic name"
+                />
+              </div>
+              <div>
+                <Label htmlFor="recipientClinicAddressLine1" className="text-xs text-muted-foreground">Clinic Address Line 1</Label>
+                <Input
+                  id="recipientClinicAddressLine1"
+                  value={data.recipientClinicAddressLine1}
+                  onChange={(e) => updateField("recipientClinicAddressLine1", e.target.value)}
+                  placeholder="Address line 1"
+                />
+              </div>
+              <div>
+                <Label htmlFor="recipientClinicAddressLine2" className="text-xs text-muted-foreground">Clinic Address Line 2</Label>
+                <Input
+                  id="recipientClinicAddressLine2"
+                  value={data.recipientClinicAddressLine2}
+                  onChange={(e) => updateField("recipientClinicAddressLine2", e.target.value)}
+                  placeholder="Address line 2"
+                />
+              </div>
+              <div>
+                <Label htmlFor="recipientPhone" className="text-xs text-muted-foreground">Phone</Label>
+                <Input
+                  id="recipientPhone"
+                  value={data.recipientPhone}
+                  onChange={(e) => updateField("recipientPhone", e.target.value)}
+                  placeholder="Phone number"
+                />
+              </div>
+              <div>
+                <Label htmlFor="recipientEmail" className="text-xs text-muted-foreground">Email</Label>
+                <Input
+                  id="recipientEmail"
+                  value={data.recipientEmail}
+                  onChange={(e) => updateField("recipientEmail", e.target.value)}
+                  placeholder="Email address"
+                />
+              </div>
+            </div>
+          </section>
+
+          <Separator />
+
+          {/* CC 2nd Recipient */}
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">CC 2nd Recipient</Label>
+              <Button variant="ghost" size="sm" className="h-6 px-2">
+                <Search className="mr-1 h-3 w-3" />
+                <span className="text-xs">Search</span>
+              </Button>
+            </div>
+            <div className="flex flex-col gap-2">
+              <div>
+                <Label className="text-xs text-muted-foreground">Select Recipient</Label>
+                <Select onValueChange={selectCC2Recipient}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose a recipient" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">None</SelectItem>
+                    {SAVED_RECIPIENTS.map((r) => (
+                      <SelectItem key={r.id} value={r.id}>
+                        {r.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Salutation</Label>
+                <Select
+                  value={data.cc2Salutation}
+                  onValueChange={(val) => updateField("cc2Salutation", val === "None" ? "" : val)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select salutation" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="None">None</SelectItem>
+                    <SelectItem value="Dr">Dr</SelectItem>
+                    <SelectItem value="Mr">Mr</SelectItem>
+                    <SelectItem value="Professor">Professor</SelectItem>
+                    <SelectItem value="Associate Professor">Associate Professor</SelectItem>
+                    <SelectItem value="Mrs">Mrs</SelectItem>
+                    <SelectItem value="Ms">Ms</SelectItem>
+                    <SelectItem value="Miss">Miss</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="cc2FirstName" className="text-xs text-muted-foreground">First Name</Label>
+                <Input
+                  id="cc2FirstName"
+                  value={data.cc2FirstName}
+                  onChange={(e) => updateField("cc2FirstName", e.target.value)}
+                  placeholder="First name"
+                />
+              </div>
+              <div>
+                <Label htmlFor="cc2LastName" className="text-xs text-muted-foreground">Last Name</Label>
+                <Input
+                  id="cc2LastName"
+                  value={data.cc2LastName}
+                  onChange={(e) => updateField("cc2LastName", e.target.value)}
+                  placeholder="Last name"
+                />
+              </div>
+              <div>
+                <Label htmlFor="cc2Speciality" className="text-xs text-muted-foreground">Speciality / Profession</Label>
+                <Input
+                  id="cc2Speciality"
+                  value={data.cc2Speciality}
+                  onChange={(e) => updateField("cc2Speciality", e.target.value)}
+                  placeholder="Speciality or profession"
+                />
+              </div>
+              <div>
+                <Label htmlFor="cc2ClinicName" className="text-xs text-muted-foreground">Clinic Name / Department Name</Label>
+                <Input
+                  id="cc2ClinicName"
+                  value={data.cc2ClinicName}
+                  onChange={(e) => updateField("cc2ClinicName", e.target.value)}
+                  placeholder="Clinic name"
+                />
+              </div>
+              <div>
+                <Label htmlFor="cc2ClinicAddressLine1" className="text-xs text-muted-foreground">Clinic Address Line 1</Label>
+                <Input
+                  id="cc2ClinicAddressLine1"
+                  value={data.cc2ClinicAddressLine1}
+                  onChange={(e) => updateField("cc2ClinicAddressLine1", e.target.value)}
+                  placeholder="Address line 1"
+                />
+              </div>
+              <div>
+                <Label htmlFor="cc2ClinicAddressLine2" className="text-xs text-muted-foreground">Clinic Address Line 2</Label>
+                <Input
+                  id="cc2ClinicAddressLine2"
+                  value={data.cc2ClinicAddressLine2}
+                  onChange={(e) => updateField("cc2ClinicAddressLine2", e.target.value)}
+                  placeholder="Address line 2"
+                />
+              </div>
+              <div>
+                <Label htmlFor="cc2Phone" className="text-xs text-muted-foreground">Phone</Label>
+                <Input
+                  id="cc2Phone"
+                  value={data.cc2Phone}
+                  onChange={(e) => updateField("cc2Phone", e.target.value)}
+                  placeholder="Phone number"
+                />
+              </div>
+              <div>
+                <Label htmlFor="cc2Email" className="text-xs text-muted-foreground">Email</Label>
+                <Input
+                  id="cc2Email"
+                  value={data.cc2Email}
+                  onChange={(e) => updateField("cc2Email", e.target.value)}
+                  placeholder="Email address"
+                />
+              </div>
+            </div>
+          </section>
+
+          <Separator />
+
+          {/* Patient Information */}
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Patient Information</Label>
+              <Button
+                variant={isDictatingPatient ? "default" : "ghost"}
+                size="sm"
+                onClick={startPatientDictation}
+                className={isDictatingPatient ? "h-6 px-2 bg-destructive text-destructive-foreground hover:bg-destructive/90" : "h-6 px-2"}
+              >
+                <Mic className="mr-1 h-3 w-3" />
+                <span className="text-xs">{isDictatingPatient ? "Stop" : "Dictate"}</span>
+              </Button>
+            </div>
+            <div className="flex flex-col gap-2">
+              <div>
+                <Label htmlFor="patientName" className="text-xs text-muted-foreground">Name</Label>
+                <Input
+                  id="patientName"
+                  value={data.patientName}
+                  onChange={(e) => updateField("patientName", e.target.value)}
+                  placeholder="Patient full name"
+                />
+              </div>
+              <div>
+                <Label htmlFor="patientDOB" className="text-xs text-muted-foreground">Date of Birth</Label>
+                <Input
+                  id="patientDOB"
+                  type="date"
+                  value={data.patientDOB}
+                  onChange={(e) => updateField("patientDOB", e.target.value)}
+                />
+              </div>
+              <div>
+                <Label htmlFor="patientAddressLine1" className="text-xs text-muted-foreground">Address Line 1</Label>
+                <Input
+                  id="patientAddressLine1"
+                  value={data.patientAddressLine1}
+                  onChange={(e) => updateField("patientAddressLine1", e.target.value)}
+                  placeholder="Address line 1"
+                />
+              </div>
+              <div>
+                <Label htmlFor="patientAddressLine2" className="text-xs text-muted-foreground">Address Line 2</Label>
+                <Input
+                  id="patientAddressLine2"
+                  value={data.patientAddressLine2}
+                  onChange={(e) => updateField("patientAddressLine2", e.target.value)}
+                  placeholder="Address line 2"
+                />
+              </div>
+              <div>
+                <Label htmlFor="patientPhone" className="text-xs text-muted-foreground">Phone Number</Label>
+                <Input
+                  id="patientPhone"
+                  value={data.patientPhone}
+                  onChange={(e) => updateField("patientPhone", e.target.value)}
+                  placeholder="Phone number"
+                />
+              </div>
+            </div>
+          </section>
+
+          <Separator />
+
+          {/* Body */}
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Body</Label>
+              <Button
+                variant={isDictatingBody ? "default" : "ghost"}
+                size="sm"
+                className={`h-6 px-2 ${isDictatingBody ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}`}
+                onClick={startBodyDictation}
+              >
+                <Mic className="mr-1 h-3 w-3" />
+                <span className="text-xs">{isDictatingBody ? "Stop" : "Dictate"}</span>
+              </Button>
+            </div>
+            <Textarea
+              value={data.body}
+              onChange={(e) => updateField("body", e.target.value)}
+              placeholder="Enter the letter body text here, or use dictation..."
+              rows={6}
+            />
+          </section>
+
+          <Separator />
+
+          {/* Signature */}
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Signature</Label>
+              <Button variant="ghost" size="sm" className="h-6 px-2">
+                <Pencil className="mr-1 h-3 w-3" />
+                <span className="text-xs">Update</span>
+              </Button>
+            </div>
+            <SignaturePad
+              value={data.signatureImage}
+              onChange={(dataUrl) => updateField("signatureImage", dataUrl)}
+            />
+          </section>
+
+          <Separator />
+
+          {/* Footer Style */}
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Footer Style</Label>
+              <Button variant="ghost" size="sm" className="h-6 px-2">
+                <Pencil className="mr-1 h-3 w-3" />
+                <span className="text-xs">Add/Edit</span>
+              </Button>
+            </div>
+            <Select
+              value={data.footerStyle}
+              onValueChange={(val) => updateField("footerStyle", val)}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Select footer style" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="standard">Standard</SelectItem>
+                <SelectItem value="compact">Compact</SelectItem>
+                <SelectItem value="detailed">Detailed</SelectItem>
+              </SelectContent>
+            </Select>
+          </section>
+        </div>
+      </ScrollArea>
+    </div>
+  )
+}
