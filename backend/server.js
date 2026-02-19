@@ -1,3 +1,11 @@
+
+// ========================================
+// OPTION 2 - MODERATE API (PORT 3003)
+// Branch: option2
+// Features: Pagination, Routing, Logging
+// ========================================
+
+
 const express = require("express");
 const cors = require("cors");
 const Database = require("better-sqlite3");
