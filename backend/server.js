@@ -1,3 +1,14 @@
+
+
+// ========================================
+// OPTION 1 - SIMPLE API (PORT 3000)
+// Branch: master
+// Features: Basic CRUD, Simple endpoints
+// ========================================
+
+
+
+
 const express = require("express");
 const cors = require("cors");
 const Database = require("better-sqlite3");
