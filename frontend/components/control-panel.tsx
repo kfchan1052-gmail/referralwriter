@@ -123,6 +123,7 @@ export function ControlPanel() {
   const [isEditingUserInfo, setIsEditingUserInfo] = useState(false)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [isCC2SearchOpen, setIsCC2SearchOpen] = useState(false)
+  const [signatureMode, setSignatureMode] = useState<"image" | "draw">("image")
   const recognitionRef = useRef<SpeechRecognition | null>(null)
 
 
@@ -1002,15 +1003,47 @@ export function ControlPanel() {
           <section>
             <div className="mb-2 flex items-center justify-between">
               <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Signature</Label>
-              <Button variant="ghost" size="sm" className="h-6 px-2">
-                <Pencil className="mr-1 h-3 w-3" />
-                <span className="text-xs">Update</span>
-              </Button>
+              <div className="flex gap-1">
+                <Button
+                  variant={signatureMode === "image" ? "default" : "ghost"}
+                  size="sm"
+                  className="h-6 px-2"
+                  onClick={() => {
+                    setSignatureMode("image")
+                    updateField("signatureImage", "http://localhost:3003/public/images/signature.jpg")
+                  }}
+                >
+                  <ImagePlus className="mr-1 h-3 w-3" />
+                  <span className="text-xs">Saved</span>
+                </Button>
+                <Button
+                  variant={signatureMode === "draw" ? "default" : "ghost"}
+                  size="sm"
+                  className="h-6 px-2"
+                  onClick={() => {
+                    setSignatureMode("draw")
+                    updateField("signatureImage", "")
+                  }}
+                >
+                  <Pencil className="mr-1 h-3 w-3" />
+                  <span className="text-xs">Draw</span>
+                </Button>
+              </div>
             </div>
-            <SignaturePad
-              value={data.signatureImage}
-              onChange={(dataUrl) => updateField("signatureImage", dataUrl)}
-            />
+            {signatureMode === "image" ? (
+              <div className="rounded-md border border-border bg-background p-2 flex items-center justify-center" style={{ height: "80px" }}>
+                <img
+                  src="http://localhost:3003/public/images/signature.jpg"
+                  alt="Saved signature"
+                  style={{ maxHeight: "70px", maxWidth: "100%", objectFit: "contain" }}
+                />
+              </div>
+            ) : (
+              <SignaturePad
+                value={data.signatureImage}
+                onChange={(dataUrl) => updateField("signatureImage", dataUrl)}
+              />
+            )}
           </section>
 
           <Separator />
