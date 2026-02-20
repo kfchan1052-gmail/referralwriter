@@ -42,7 +42,7 @@ const STREET_TYPE_MAP = {
 
 
 //query
-function recommendation(db, params, limit = 5) {
+function recommendation(db, params, limit) {
   const whereParts = [];
   const scoreParts = [];
   const values = [];
@@ -148,7 +148,7 @@ function recommendation(db, params, limit = 5) {
   return db.prepare(sql).all(values);
 }
 
-function relaxedRecommendation(db, params, limit = 5) {
+function relaxedRecommendation(db, params, limit = 10) {
   let activeParams = { ...params };
 
   // Try full query first

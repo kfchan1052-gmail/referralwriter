@@ -17,6 +17,7 @@ const PORT = 3003;
 // Middleware
 app.use(cors());
 app.use(express.json());
+app.use('/public', express.static(path.join(__dirname, 'public')));
 
 // Request logging middleware
 app.use((req, res, next) => {
@@ -270,7 +271,7 @@ const searchRouter = express.Router();
 searchRouter.post("/recommend", (req, res) => {
   try {
     const params = req.body;
-    const limit = req.body.limit || 5;
+    const limit = req.body.limit || 10;
     const result = relaxedRecommendation(db, params, limit);
     res.json({ success: true, ...result });
   } catch (error) {
