@@ -32,6 +32,7 @@ No test suite is configured.
   - `practitioner` (prac_id, first_name, last_name, salutation, speciality, ahpra_no)
   - `practice` (practice_id, practice_name, street_no, street_name, street_type, suburb, post_code, phone_no, practice_email)
   - `contact_details` (join table: prac_id + practice_id + practitioner_email + practitioner_phone_no)
+- **`public/images/signature.jpg`**: Saved signature image served as a static file.
 
 ### API Routes (all at `localhost:3003`)
 | Method | Path | Purpose |
@@ -50,12 +51,19 @@ No test suite is configured.
 - **`app/page.tsx`**: Three-panel layout: ControlPanel (510px left) | LetterDraftPanel + EmailLetterPanel (center) | ThumbnailsPanel (180px right)
 
 ### Key Frontend Components
-- **`components/control-panel.tsx`**: All form inputs. Includes hardcoded `SAVED_SENDERS` and `SAVED_RECIPIENTS` presets. Integrates Web Speech API (`webkitSpeechRecognition`, `en-AU` locale) for dictation.
+- **`components/control-panel.tsx`**: All form inputs. Includes hardcoded `SAVED_SENDERS` and `SAVED_RECIPIENTS` presets. Integrates Web Speech API (`webkitSpeechRecognition`, `en-AU` locale) for dictation. Contains signature mode toggle (see Signature section below).
 - **`components/letter-draft-panel.tsx`**: Renders letter as HTML Canvas elements (A4: 595×842px). Exposes `getPages()` via `forwardRef`/`useImperativeHandle` for PDF export.
 - **`components/recipient-search-dialog.tsx`**: Calls `POST /api/search/recommend` with search fields; displays relaxed-search notice when fewer params were used.
 - **`components/thumbnails-panel.tsx`**: Uses canvas refs from LetterDraftPanel to render page thumbnails.
 - **`components/email-letter-panel.tsx`**: Email composition panel below the letter preview.
-- **`components/signature-pad.tsx`**: Signature capture/display component.
+- **`components/signature-pad.tsx`**: Freehand signature capture component using HTML Canvas.
+
+### Signature Feature
+The signature section in `control-panel.tsx` has two modes toggled by buttons:
+- **Saved mode** (default): Displays `signature.jpg` from the backend as a static image preview.
+- **Draw mode**: Shows the freehand `SignaturePad` canvas component for drawing a signature.
+
+Switching modes updates `signatureImage` in the letter context accordingly.
 
 ### Frontend → Backend Connection
 The API URL is hardcoded in `components/recipient-search-dialog.tsx`:
@@ -64,14 +72,23 @@ const API_URL = "http://localhost:3003"
 ```
 The signature image URL is hardcoded in `lib/letter-context.tsx`:
 ```ts
-signatureImage: "localhost:3003/public/images/signature.jpg"
+signatureImage: "http://localhost:3003/public/images/signature.jpg"
 ```
+
+> ⚠️ Note: The `http://` prefix is required — omitting it will cause the signature image to silently fail to load.
 
 ## Branch Structure
 
 This repo has three API complexity options on separate git branches:
 - `master` (option1): Simple API, port 3001
-- `option2` (current): Moderate API with pagination, routing, logging — **port 3003**
+- `option2` (current): Moderate API with pagination, routing, logging — **port 3003** ← YOU ARE HERE
 - `option3`: Advanced API (port 3005)
 
 The backend `server.js` header comment and `backend/CURRENT_OPTION.md` indicate which option is active.
+
+## Git & Deployment
+
+- Repository is hosted on GitHub at: `https://github.com/kfchan2873/referralwriter-api`
+- All three branches (`master`, `option2`, `option3`) are pushed to GitHub.
+- `.gitignore` excludes: `node_modules/`, `.next/`, `.env*.local`, `*.db`, `*.sqlite`
+- The `.next/` build folder is excluded from git — regenerate it locally with `npm run build`.
