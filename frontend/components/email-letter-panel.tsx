@@ -7,15 +7,17 @@ import { useState, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Mail, Paperclip, X } from "lucide-react"
+import { Mail, Paperclip, X, Send, CheckCircle, AlertCircle, Loader2 } from "lucide-react"
 
 export function EmailLetterPanel() {
   const { data } = useLetterData()
   const [attachments, setAttachments] = useState<File[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [sendStatus, setSendStatus] = useState<"idle" | "sending" | "success" | "error">("idle")
+  const [sendError, setSendError] = useState("")
 
-  // Build CC emails from sender + CC 2nd recipient
-  const ccEmails = [data.senderEmail, data.cc2Email].filter(Boolean).join(", ")
+  // Build CC emails from sender + CC 2nd recipient + hardcoded admin
+  const ccEmails = [data.senderEmail, data.cc2Email, "kfchan1052@yahoo.com"].filter(Boolean).join(", ")
 
   // Build auto-populated email subject
   const recipientName = [data.recipientSalutation, data.recipientFirstName, data.recipientLastName].filter(Boolean).join(" ")
@@ -63,6 +65,48 @@ export function EmailLetterPanel() {
 
   function removeAttachment(index: number) {
     setAttachments((prev) => prev.filter((_, i) => i !== index))
+  }
+
+  async function handleSendEmail() {
+    if (!data.recipientEmail) {
+      setSendStatus("error")
+      setSendError("No recipient email address set.")
+      return
+    }
+    setSendStatus("sending")
+    setSendError("")
+    try {
+      const response = await fetch("http://localhost:3003/api/email/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to: data.recipientEmail,
+          cc: ccEmails || undefined,
+          subject: emailSubject,
+          html: [
+            `<p>Dear ${data.recipientSalutation} ${data.recipientLastName},</p>`,
+            `<p>Please find enclosed the referral letter for your patient <strong>${data.patientName}</strong>.</p>`,
+            `<p>${data.body ? data.body.replace(/\n/g, "<br/>") : ""}</p>`,
+            `<p>Yours sincerely,<br/>`,
+            `<strong>${data.senderSalutation} ${data.senderFirstName} ${data.senderLastName}</strong><br/>`,
+            `${data.senderSpeciality}<br/>`,
+            `${data.senderClinicName}<br/>`,
+            `${data.senderPhone} | ${data.senderEmail}</p>`,
+          ].join(""),
+        }),
+      })
+      const result = await response.json()
+      if (result.success) {
+        setSendStatus("success")
+        setTimeout(() => setSendStatus("idle"), 4000)
+      } else {
+        setSendStatus("error")
+        setSendError(result.error || "Failed to send email.")
+      }
+    } catch (err) {
+      setSendStatus("error")
+      setSendError("Could not connect to backend. Is the server running?")
+    }
   }
 
   return (
@@ -169,6 +213,31 @@ export function EmailLetterPanel() {
               Add More Attachments
             </Button>
           </div>
+        </div>
+
+        {/* Send Button */}
+        <div className="flex items-center gap-3 pt-1">
+          <Button
+            onClick={handleSendEmail}
+            disabled={sendStatus === "sending"}
+            className="h-8 text-xs"
+          >
+            {sendStatus === "sending" ? (
+              <><Loader2 className="mr-1 h-3 w-3 animate-spin" />Sending...</>
+            ) : (
+              <><Send className="mr-1 h-3 w-3" />Send Email</>
+            )}
+          </Button>
+          {sendStatus === "success" && (
+            <span className="flex items-center gap-1 text-xs text-green-600">
+              <CheckCircle className="h-3 w-3" /> Email sent successfully!
+            </span>
+          )}
+          {sendStatus === "error" && (
+            <span className="flex items-center gap-1 text-xs text-red-500">
+              <AlertCircle className="h-3 w-3" /> {sendError}
+            </span>
+          )}
         </div>
       </div>
     </div>

@@ -10,6 +10,8 @@ const express = require("express");
 const cors = require("cors");
 const Database = require("better-sqlite3");
 const path = require("path");
+const nodemailer = require("nodemailer");
+require("dotenv").config();
 
 const app = express();
 const PORT = 3003;
@@ -482,6 +484,46 @@ utilityRouter.get("/stats", (req, res) => {
   }
 });
 
+// ==================== EMAIL ROUTE ====================
+
+const emailRouter = express.Router();
+
+const transporter = nodemailer.createTransport({
+  host: "smtp.gmail.com",
+  port: 587,
+  secure: false,
+  auth: {
+    user: process.env.EMAIL_USER,
+    pass: process.env.EMAIL_PASS,
+  },
+  tls: {
+    rejectUnauthorized: false
+  }
+});
+
+emailRouter.post("/send", async (req, res) => {
+  try {
+    const { to, cc, subject, html } = req.body;
+
+    if (!to) {
+      return res.status(400).json({ success: false, error: "Recipient email (to) is required" });
+    }
+
+    await transporter.sendMail({
+      from: process.env.EMAIL_FROM,
+      to,
+      cc: cc || undefined,
+      subject: subject || "Referral Letter",
+      html: html || "<p>Please find the referral letter attached.</p>",
+    });
+
+    res.json({ success: true, message: "Email sent successfully" });
+  } catch (error) {
+    console.error("Email send error:", error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 // ==================== MOUNT ROUTERS ====================
 
 app.get("/api/health", (req, res) => {
@@ -497,6 +539,7 @@ app.use("/api/practitioners", practitionersRouter);
 app.use("/api/practices", practicesRouter);
 app.use("/api/search", searchRouter);
 app.use("/api/utils", utilityRouter);
+app.use("/api/email", emailRouter);
 
 // Error handling middleware
 app.use((err, req, res, next) => {
