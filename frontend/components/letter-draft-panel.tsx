@@ -148,7 +148,7 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
 
     if (pageArray.length === 0) pageArray.push([])
     setPages(pageArray)
-  }, [data, senderFullName])
+  }, [data.recipientSalutation, data.recipientFirstName, data.recipientLastName, data.recipientClinicName, data.recipientClinicAddressLine1, data.recipientClinicAddressLine2, data.recipientEmail, data.cc2Salutation, data.cc2FirstName, data.cc2LastName, data.cc2ClinicName, data.cc2ClinicAddressLine1, data.cc2ClinicAddressLine2, data.cc2Email, data.date, data.patientName, data.patientDOB, data.patientAddressLine1, data.patientAddressLine2, data.patientPhone, data.body, data.signatureImage, data.senderPostNominals, data.senderProviderNumber, data.senderSpeciality, senderFullName])
 
   useEffect(() => {
     calculatePages()
@@ -233,7 +233,7 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
       // Footer
       drawFooter(ctx, pageIndex + 1, pages.length)
     })
-  }, [pages, data, sigImageLoaded])
+  }, [pages, sigImageLoaded, data.footerStyle, data.senderClinicName, data.senderAddressLine1, data.senderAddressLine2, data.senderPhone, data.senderEmail, recipientFullName, data.footerStyle])
 
   function drawHeader(ctx: CanvasRenderingContext2D) {
     // Header background
