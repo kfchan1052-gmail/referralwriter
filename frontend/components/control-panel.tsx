@@ -23,6 +23,9 @@ import {
   X,
   ImagePlus,
   LogIn,
+  Sparkles,
+  Trash2,
+  Loader2,
 } from "lucide-react"
 import { SignaturePad } from "@/components/signature-pad"
 import { useRef, useState } from "react"
@@ -124,8 +127,43 @@ export function ControlPanel() {
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [isCC2SearchOpen, setIsCC2SearchOpen] = useState(false)
   const [signatureMode, setSignatureMode] = useState<"image" | "draw">("image")
+  const [isPolishing, setIsPolishing] = useState(false)
+  const [polishError, setPolishError] = useState("")
   const recognitionRef = useRef<SpeechRecognition | null>(null)
+  const bodyRef = useRef<string>("")
 
+
+  // Keep bodyRef in sync so dictation callbacks always see latest value
+  bodyRef.current = data.body
+
+  async function handlePolishBody() {
+    if (!data.body.trim()) return
+    setIsPolishing(true)
+    setPolishError("")
+    try {
+      const res = await fetch("http://localhost:3003/api/ai/polish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ body: data.body }),
+      })
+      const result = await res.json()
+      if (result.success) {
+        updateField("body", result.polished)
+      } else {
+        setPolishError(result.error || "Failed to polish text.")
+      }
+    } catch {
+      setPolishError("Could not connect to backend.")
+    } finally {
+      setIsPolishing(false)
+    }
+  }
+
+  function handleClearBody() {
+    updateField("body", "")
+    setPolishError("")
+  }
 
   function handleRecipientSelect(result: any) {
     updateField("recipientSalutation", result.salutation || "Dr")
@@ -237,7 +275,7 @@ export function ControlPanel() {
           transcript += event.results[i][0].transcript
         }
       }
-      updateField("body", data.body + transcript)
+      updateField("body", bodyRef.current + transcript)
     }
 
     recognition.onerror = () => {
@@ -979,15 +1017,41 @@ export function ControlPanel() {
           <section>
             <div className="mb-2 flex items-center justify-between">
               <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Body</Label>
-              <Button
-                variant={isDictatingBody ? "default" : "ghost"}
-                size="sm"
-                className={`h-6 px-2 ${isDictatingBody ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}`}
-                onClick={startBodyDictation}
-              >
-                <Mic className="mr-1 h-3 w-3" />
-                <span className="text-xs">{isDictatingBody ? "Stop" : "Dictate"}</span>
-              </Button>
+              <div className="flex gap-1">
+                <Button
+                  variant={isDictatingBody ? "default" : "ghost"}
+                  size="sm"
+                  className={`h-6 px-2 ${isDictatingBody ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}`}
+                  onClick={startBodyDictation}
+                >
+                  <Mic className="mr-1 h-3 w-3" />
+                  <span className="text-xs">{isDictatingBody ? "Stop" : "Dictate"}</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2 text-muted-foreground hover:text-destructive"
+                  onClick={handleClearBody}
+                  title="Clear body text"
+                >
+                  <Trash2 className="mr-1 h-3 w-3" />
+                  <span className="text-xs">Clear</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2 text-primary"
+                  onClick={handlePolishBody}
+                  disabled={isPolishing || !data.body.trim()}
+                  title="Polish with AI"
+                >
+                  {isPolishing ? (
+                    <><Loader2 className="mr-1 h-3 w-3 animate-spin" /><span className="text-xs">Polishing...</span></>
+                  ) : (
+                    <><Sparkles className="mr-1 h-3 w-3" /><span className="text-xs">Polish</span></>
+                  )}
+                </Button>
+              </div>
             </div>
             <Textarea
               value={data.body}
@@ -995,6 +1059,9 @@ export function ControlPanel() {
               placeholder="Enter the letter body text here, or use dictation..."
               rows={6}
             />
+            {polishError && (
+              <p className="mt-1 text-xs text-destructive">{polishError}</p>
+            )}
           </section>
 
           <Separator />

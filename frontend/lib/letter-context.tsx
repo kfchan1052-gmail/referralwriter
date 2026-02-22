@@ -1,6 +1,7 @@
 "use client"
 
-import { createContext, useContext, useState, type ReactNode } from "react"
+import { createContext, useContext, useState, useEffect, type ReactNode } from "react"
+import type { User } from "@/components/login-page"
 
 export interface LetterData {
   // Sender (header)
@@ -109,8 +110,27 @@ interface LetterContextType {
 
 const LetterContext = createContext<LetterContextType | undefined>(undefined)
 
-export function LetterProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<LetterData>(defaultData)
+export function LetterProvider({ children, user }: { children: ReactNode; user?: User }) {
+  const [data, setData] = useState<LetterData>(() => {
+    if (user) {
+      return {
+        ...defaultData,
+        senderSalutation: user.salutation || defaultData.senderSalutation,
+        senderFirstName: user.first_name || defaultData.senderFirstName,
+        senderLastName: user.last_name || defaultData.senderLastName,
+        senderPostNominals: user.post_nominals || defaultData.senderPostNominals,
+        senderSpeciality: user.speciality || defaultData.senderSpeciality,
+        senderAhpraNumber: user.ahpra_number || defaultData.senderAhpraNumber,
+        senderClinicName: user.clinic_name || defaultData.senderClinicName,
+        senderAddressLine1: user.address_line1 || defaultData.senderAddressLine1,
+        senderAddressLine2: user.address_line2 || defaultData.senderAddressLine2,
+        senderPhone: user.phone || defaultData.senderPhone,
+        senderEmail: user.email || defaultData.senderEmail,
+        senderProviderNumber: user.provider_number || defaultData.senderProviderNumber,
+      }
+    }
+    return defaultData
+  })
 
   const updateField = <K extends keyof LetterData>(key: K, value: LetterData[K]) => {
     setData((prev) => ({ ...prev, [key]: value }))

@@ -11,15 +11,26 @@ const cors = require("cors");
 const Database = require("better-sqlite3");
 const path = require("path");
 const nodemailer = require("nodemailer");
+const Anthropic = require("@anthropic-ai/sdk");
+const session = require("express-session");
+const bcrypt = require("bcryptjs");
+const SQLiteStore = require("connect-sqlite3")(session);
 require("dotenv").config();
 
 const app = express();
 const PORT = 3003;
 
 // Middleware
-app.use(cors());
+app.use(cors({ origin: ["http://localhost:3000", "http://localhost:3001", "http://localhost:3002"], credentials: true }));
 app.use(express.json());
 app.use('/public', express.static(path.join(__dirname, 'public')));
+app.use(session({
+  store: new SQLiteStore({ db: "sessions.db", dir: "./db" }),
+  secret: process.env.SESSION_SECRET || "referralwriter-secret-key",
+  resave: false,
+  saveUninitialized: false,
+  cookie: { secure: false, httpOnly: true, maxAge: 8 * 60 * 60 * 1000 } // 8 hours
+}));
 
 // Request logging middleware
 app.use((req, res, next) => {
@@ -484,21 +495,209 @@ utilityRouter.get("/stats", (req, res) => {
   }
 });
 
+// ==================== AUTH SETUP ====================
+
+// Initialize users table and seed admin
+function initUsersTable() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      user_id INTEGER PRIMARY KEY AUTOINCREMENT,
+      account_no TEXT UNIQUE NOT NULL,
+      username TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'Doctor',
+      first_name TEXT,
+      last_name TEXT,
+      salutation TEXT DEFAULT 'Dr',
+      post_nominals TEXT,
+      speciality TEXT,
+      clinic_name TEXT,
+      address_line1 TEXT,
+      address_line2 TEXT,
+      phone TEXT,
+      email TEXT,
+      provider_number TEXT,
+      ahpra_number TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  // Seed default admin if no users exist
+  const count = db.prepare("SELECT COUNT(*) as c FROM users").get().c;
+  if (count === 0) {
+    const hash = bcrypt.hashSync("admin123", 10);
+    db.prepare(`
+      INSERT INTO users (account_no, username, password_hash, role, first_name, last_name, salutation, clinic_name)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run("USR001", "admin", hash, "Admin", "Admin", "User", "", "ReferralWriter");
+    console.log("✅ Default admin created: username=admin, password=admin123");
+  }
+}
+initUsersTable();
+
+// Auth middleware - protect routes
+function requireAuth(req, res, next) {
+  if (req.session && req.session.userId) {
+    return next();
+  }
+  return res.status(401).json({ success: false, error: "Unauthorised. Please log in." });
+}
+
+function requireAdmin(req, res, next) {
+  if (req.session && req.session.role === "Admin") {
+    return next();
+  }
+  return res.status(403).json({ success: false, error: "Admin access required." });
+}
+
+// Generate next account number
+function generateAccountNo() {
+  const last = db.prepare("SELECT account_no FROM users ORDER BY user_id DESC LIMIT 1").get();
+  if (!last) return "USR001";
+  const num = parseInt(last.account_no.replace("USR", "")) + 1;
+  return "USR" + String(num).padStart(3, "0");
+}
+
+// ==================== AUTH ROUTES ====================
+const authRouter = express.Router();
+
+authRouter.post("/login", (req, res) => {
+  const { username, password } = req.body;
+  if (!username || !password) {
+    return res.status(400).json({ success: false, error: "Username and password required." });
+  }
+  const user = db.prepare("SELECT * FROM users WHERE username = ?").get(username);
+  if (!user || !bcrypt.compareSync(password, user.password_hash)) {
+    return res.status(401).json({ success: false, error: "Invalid username or password." });
+  }
+  req.session.userId = user.user_id;
+  req.session.username = user.username;
+  req.session.role = user.role;
+  req.session.accountNo = user.account_no;
+  const { password_hash, ...safeUser } = user;
+  res.json({ success: true, user: safeUser });
+});
+
+authRouter.post("/logout", (req, res) => {
+  req.session.destroy(() => {
+    res.json({ success: true, message: "Logged out." });
+  });
+});
+
+authRouter.get("/me", (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ success: false, error: "Not logged in." });
+  }
+  const user = db.prepare("SELECT * FROM users WHERE user_id = ?").get(req.session.userId);
+  if (!user) return res.status(404).json({ success: false, error: "User not found." });
+  const { password_hash, ...safeUser } = user;
+  res.json({ success: true, user: safeUser });
+});
+
+// ==================== USER MANAGEMENT ROUTES (Admin only) ====================
+const usersRouter = express.Router();
+
+usersRouter.get("/", requireAuth, requireAdmin, (req, res) => {
+  const users = db.prepare("SELECT user_id, account_no, username, role, first_name, last_name, salutation, speciality, clinic_name, email, phone, created_at FROM users ORDER BY account_no").all();
+  res.json({ success: true, data: users });
+});
+
+usersRouter.post("/", requireAuth, requireAdmin, (req, res) => {
+  const { username, password, role, first_name, last_name, salutation, post_nominals, speciality, clinic_name, address_line1, address_line2, phone, email, provider_number, ahpra_number } = req.body;
+  if (!username || !password) {
+    return res.status(400).json({ success: false, error: "Username and password required." });
+  }
+  const existing = db.prepare("SELECT user_id FROM users WHERE username = ?").get(username);
+  if (existing) {
+    return res.status(409).json({ success: false, error: "Username already exists." });
+  }
+  const account_no = generateAccountNo();
+  const password_hash = bcrypt.hashSync(password, 10);
+  db.prepare(`
+    INSERT INTO users (account_no, username, password_hash, role, first_name, last_name, salutation, post_nominals, speciality, clinic_name, address_line1, address_line2, phone, email, provider_number, ahpra_number)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(account_no, username, password_hash, role || "Doctor", first_name, last_name, salutation || "Dr", post_nominals, speciality, clinic_name, address_line1, address_line2, phone, email, provider_number, ahpra_number);
+  res.json({ success: true, account_no, message: "User created." });
+});
+
+usersRouter.put("/:id", requireAuth, requireAdmin, (req, res) => {
+  const { id } = req.params;
+  const { role, first_name, last_name, salutation, post_nominals, speciality, clinic_name, address_line1, address_line2, phone, email, provider_number, ahpra_number, password } = req.body;
+  const user = db.prepare("SELECT * FROM users WHERE user_id = ?").get(id);
+  if (!user) return res.status(404).json({ success: false, error: "User not found." });
+
+  if (password) {
+    const hash = bcrypt.hashSync(password, 10);
+    db.prepare("UPDATE users SET password_hash = ? WHERE user_id = ?").run(hash, id);
+  }
+  db.prepare(`
+    UPDATE users SET role=?, first_name=?, last_name=?, salutation=?, post_nominals=?, speciality=?, clinic_name=?, address_line1=?, address_line2=?, phone=?, email=?, provider_number=?, ahpra_number=? WHERE user_id=?
+  `).run(role, first_name, last_name, salutation, post_nominals, speciality, clinic_name, address_line1, address_line2, phone, email, provider_number, ahpra_number, id);
+  res.json({ success: true, message: "User updated." });
+});
+
+usersRouter.delete("/:id", requireAuth, requireAdmin, (req, res) => {
+  const { id } = req.params;
+  if (parseInt(id) === req.session.userId) {
+    return res.status(400).json({ success: false, error: "Cannot delete your own account." });
+  }
+  db.prepare("DELETE FROM users WHERE user_id = ?").run(id);
+  res.json({ success: true, message: "User deleted." });
+});
+
+// ==================== AI POLISH ROUTE ====================
+
+const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+
+const aiRouter = express.Router();
+
+aiRouter.post("/polish", requireAuth, async (req, res) => {
+  try {
+    const { body } = req.body;
+    if (!body || body.trim().length === 0) {
+      return res.status(400).json({ success: false, error: "No text provided to polish." });
+    }
+
+    const message = await anthropic.messages.create({
+      model: "claude-haiku-4-5-20251001",
+      max_tokens: 1024,
+      messages: [
+        {
+          role: "user",
+          content: `You are a medical secretary helping to polish referral letter content. 
+Please improve the following text by:
+1. Fixing any grammar and spelling errors
+2. Restructuring it into a professional medical letter format
+3. Keeping the same medical information and facts
+4. Using formal, professional language appropriate for a medical referral letter
+5. Return ONLY the polished text, no explanations or preamble
+
+Text to polish:
+${body}`
+        }
+      ]
+    });
+
+    const polished = message.content[0].text;
+    res.json({ success: true, polished });
+  } catch (error) {
+    console.error("AI polish error:", error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 // ==================== EMAIL ROUTE ====================
 
 const emailRouter = express.Router();
 
 const transporter = nodemailer.createTransport({
-  host: "smtp.gmail.com",
-  port: 587,
+  host: process.env.EMAIL_HOST,
+  port: parseInt(process.env.EMAIL_PORT),
   secure: false,
   auth: {
     user: process.env.EMAIL_USER,
     pass: process.env.EMAIL_PASS,
   },
-  tls: {
-    rejectUnauthorized: false
-  }
 });
 
 emailRouter.post("/send", async (req, res) => {
@@ -540,6 +739,9 @@ app.use("/api/practices", practicesRouter);
 app.use("/api/search", searchRouter);
 app.use("/api/utils", utilityRouter);
 app.use("/api/email", emailRouter);
+app.use("/api/ai", aiRouter);
+app.use("/api/auth", authRouter);
+app.use("/api/users", usersRouter);
 
 // Error handling middleware
 app.use((err, req, res, next) => {
