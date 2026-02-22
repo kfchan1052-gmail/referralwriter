@@ -3,6 +3,8 @@
 import { useLetterData } from "@/lib/letter-context"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useRef, useEffect, useState, useCallback, forwardRef, useImperativeHandle } from "react"
+import { ZoomIn, ZoomOut } from "lucide-react"
+import { Button } from "@/components/ui/button"
 
 // A4 dimensions in mm: 210 x 297
 // Scale factor for rendering in pixels (at roughly 96 DPI this gives a nice preview)
@@ -25,6 +27,8 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
   const [editingField, setEditingField] = useState<string | null>(null)
   const [editValue, setEditValue] = useState("")
   const [scale, setScale] = useState(1)
+  const [zoomLevel, setZoomLevel] = useState(1)
+  const baseScaleRef = useRef(1)
   const [sigImageLoaded, setSigImageLoaded] = useState<HTMLImageElement | null>(null)
 
   // Preload signature image
@@ -319,14 +323,31 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
     function handleResize() {
       if (containerRef.current) {
         const containerWidth = containerRef.current.offsetWidth - 48
-        const newScale = Math.min(containerWidth / A4_WIDTH_PX, 1)
-        setScale(newScale)
+        const newBase = Math.min(containerWidth / A4_WIDTH_PX, 1)
+        baseScaleRef.current = newBase
+        setScale(newBase * zoomLevel)
       }
     }
     handleResize()
     window.addEventListener("resize", handleResize)
     return () => window.removeEventListener("resize", handleResize)
-  }, [])
+  }, [zoomLevel])
+
+  function handleZoomIn() {
+    setZoomLevel(prev => {
+      const next = Math.min(prev + 0.1, 2.0)
+      setScale(baseScaleRef.current * next)
+      return next
+    })
+  }
+
+  function handleZoomOut() {
+    setZoomLevel(prev => {
+      const next = Math.max(prev - 0.1, 0.3)
+      setScale(baseScaleRef.current * next)
+      return next
+    })
+  }
 
   return (
     <div
@@ -338,9 +359,22 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
         <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">
           Letter Preview
         </h2>
-        <span className="text-xs text-muted-foreground">
-          {pages.length} {pages.length === 1 ? "page" : "pages"}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground">
+            {pages.length} {pages.length === 1 ? "page" : "pages"}
+          </span>
+          <div className="flex items-center gap-1 border border-border rounded-md px-1">
+            <Button variant="ghost" size="sm" onClick={handleZoomOut} className="h-6 w-6 p-0" title="Zoom out">
+              <ZoomOut className="h-3 w-3" />
+            </Button>
+            <span className="text-xs text-muted-foreground w-10 text-center">
+              {Math.round(zoomLevel * 100)}%
+            </span>
+            <Button variant="ghost" size="sm" onClick={handleZoomIn} className="h-6 w-6 p-0" title="Zoom in">
+              <ZoomIn className="h-3 w-3" />
+            </Button>
+          </div>
+        </div>
       </div>
 
       <ScrollArea className="flex-1">

@@ -129,6 +129,8 @@ export function ControlPanel() {
   const [signatureMode, setSignatureMode] = useState<"image" | "draw">("image")
   const [isPolishing, setIsPolishing] = useState(false)
   const [polishError, setPolishError] = useState("")
+  const [interimText, setInterimText] = useState("")
+  const confirmedBodyRef = useRef<string>("")
   const recognitionRef = useRef<SpeechRecognition | null>(null)
   const bodyRef = useRef<string>("")
 
@@ -265,24 +267,48 @@ export function ControlPanel() {
 
     const recognition = new SpeechRecognitionClass()
     recognition.continuous = true
-    recognition.interimResults = false
+    recognition.interimResults = true
     recognition.lang = "en-AU"
 
+    // Snapshot of confirmed body text when dictation starts
+    confirmedBodyRef.current = bodyRef.current
+
     recognition.onresult = (event: SpeechRecognitionEvent) => {
-      let transcript = ""
+      let finalTranscript = ""
+      let interimTranscript = ""
+
       for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = event.results[i][0].transcript
         if (event.results[i].isFinal) {
-          transcript += event.results[i][0].transcript
+          finalTranscript += transcript
+        } else {
+          interimTranscript += transcript
         }
       }
-      updateField("body", bodyRef.current + transcript)
+
+      // Append confirmed final text to the confirmed base
+      if (finalTranscript) {
+        confirmedBodyRef.current = confirmedBodyRef.current + finalTranscript
+        bodyRef.current = confirmedBodyRef.current
+        setInterimText("")
+      }
+
+      // Show interim text as a preview
+      if (interimTranscript) {
+        setInterimText(interimTranscript)
+      }
+
+      // Update the field with confirmed + interim preview
+      updateField("body", confirmedBodyRef.current + interimTranscript)
     }
 
     recognition.onerror = () => {
+      setInterimText("")
       setIsDictatingBody(false)
     }
 
     recognition.onend = () => {
+      setInterimText("")
       setIsDictatingBody(false)
     }
 
@@ -1053,12 +1079,26 @@ export function ControlPanel() {
                 </Button>
               </div>
             </div>
-            <Textarea
-              value={data.body}
-              onChange={(e) => updateField("body", e.target.value)}
-              placeholder="Enter the letter body text here, or use dictation..."
-              rows={6}
-            />
+            <div className="relative">
+              <Textarea
+                value={data.body}
+                onChange={(e) => updateField("body", e.target.value)}
+                placeholder="Enter the letter body text here, or use dictation..."
+                rows={6}
+                className={isDictatingBody ? "border-destructive" : ""}
+              />
+              {isDictatingBody && interimText && (
+                <div className="absolute bottom-2 left-2 right-2 text-xs text-muted-foreground italic bg-background/80 px-1 rounded pointer-events-none">
+                  {interimText}
+                </div>
+              )}
+              {isDictatingBody && (
+                <div className="absolute top-2 right-2 flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-destructive animate-pulse" />
+                  <span className="text-[10px] text-destructive">Listening...</span>
+                </div>
+              )}
+            </div>
             {polishError && (
               <p className="mt-1 text-xs text-destructive">{polishError}</p>
             )}

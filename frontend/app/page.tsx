@@ -9,7 +9,7 @@ import { EmailLetterPanel } from "@/components/email-letter-panel"
 import { LoginPage, type User } from "@/components/login-page"
 import { AdminPanel } from "@/components/admin-panel"
 import { Button } from "@/components/ui/button"
-import { LogOut, Users, Loader2 } from "lucide-react"
+import { LogOut, Users, Loader2, ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from "lucide-react"
 
 const API_URL = "http://localhost:3003"
 
@@ -54,6 +54,8 @@ export default function Home() {
 function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
   const letterDraftRef = useRef<LetterDraftPanelRef>(null)
   const [showAdmin, setShowAdmin] = useState(false)
+  const [controlPanelOpen, setControlPanelOpen] = useState(true)
+  const [emailPanelOpen, setEmailPanelOpen] = useState(true)
 
   async function handleLogout() {
     await fetch(`${API_URL}/api/auth/logout`, { method: "POST", credentials: "include" })
@@ -94,15 +96,63 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
       </header>
 
       <div className="flex flex-1 overflow-hidden">
-        <div className="w-[510px] flex-shrink-0 overflow-hidden">
-          <ControlPanel />
+
+        {/* Left: Control Panel with collapse toggle */}
+        <div
+          className="relative flex-shrink-0 overflow-hidden transition-all duration-300 ease-in-out"
+          style={{ width: controlPanelOpen ? "510px" : "0px" }}
+        >
+          <div className="w-[510px] h-full overflow-hidden">
+            <ControlPanel />
+          </div>
         </div>
+
+        {/* Control Panel toggle button */}
+        <div className="relative flex-shrink-0 flex items-center">
+          <button
+            onClick={() => setControlPanelOpen(!controlPanelOpen)}
+            className="flex items-center justify-center w-6 h-16 bg-primary text-primary-foreground rounded-r-md hover:bg-primary/80 transition-colors z-10 shadow-md"
+            title={controlPanelOpen ? "Collapse control panel" : "Expand control panel"}
+          >
+            {controlPanelOpen
+              ? <ChevronLeft className="h-4 w-4" />
+              : <ChevronRight className="h-4 w-4" />
+            }
+          </button>
+        </div>
+
+        {/* Middle: Letter Draft + Email */}
         <div className="flex flex-1 flex-col overflow-hidden">
           <div className="flex-1 overflow-hidden">
             <LetterDraftPanel ref={letterDraftRef} />
           </div>
-          <EmailLetterPanel />
+
+          {/* Email panel with collapse toggle */}
+          <div className="flex-shrink-0">
+            {/* Email toggle bar */}
+            <button
+              onClick={() => setEmailPanelOpen(!emailPanelOpen)}
+              className="w-full flex items-center justify-between px-4 py-2 bg-primary/10 border-t-2 border-primary hover:bg-primary/20 transition-colors"
+              title={emailPanelOpen ? "Collapse email panel" : "Expand email panel"}
+            >
+              <span className="text-xs font-semibold text-primary uppercase tracking-wider">✉ Email Letter</span>
+              {emailPanelOpen
+                ? <ChevronDown className="h-4 w-4 text-primary" />
+                : <ChevronUp className="h-4 w-4 text-primary" />
+              }
+            </button>
+
+            {/* Collapsible email panel */}
+            <div
+              className="overflow-hidden transition-all duration-300 ease-in-out"
+              style={{ maxHeight: emailPanelOpen ? "400px" : "0px" }}
+            >
+              <EmailLetterPanel />
+            </div>
+          </div>
         </div>
+
+        {/* Right: Thumbnails */}
         <div className="w-[180px] flex-shrink-0 overflow-hidden">
           <ThumbnailsPanel letterDraftRef={letterDraftRef} />
         </div>
