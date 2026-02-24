@@ -52,6 +52,9 @@ export function RecipientSearchDialog({
   const [speciality, setSpeciality] = useState("")
   const [suburb, setSuburb] = useState("")
   const [practiceName, setPracticeName] = useState("")
+  const [practiceAddress, setPracticeAddress] = useState("")
+  const [ahpraNo, setAhpraNo] = useState("")
+  const [email, setEmail] = useState("")
   const [results, setResults] = useState<SearchResult[]>([])
   const [loading, setLoading] = useState(false)
   const [hasSearched, setHasSearched] = useState(false)
@@ -59,7 +62,7 @@ export function RecipientSearchDialog({
   const debounceTimer = useRef<NodeJS.Timeout | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
-  const hasInput = firstName || lastName || speciality || suburb || practiceName
+  const hasInput = firstName || lastName || speciality || suburb || practiceName || practiceAddress || ahpraNo || email
 
   const doSearch = useCallback(async (params: Record<string, string>) => {
     // Cancel any in-flight request
@@ -92,11 +95,14 @@ export function RecipientSearchDialog({
   // Trigger live search whenever any field changes
   useEffect(() => {
     const params: Record<string, string> = {}
-    if (firstName.trim())    params.first_name    = firstName.trim()
-    if (lastName.trim())     params.last_name     = lastName.trim()
-    if (speciality.trim())   params.speciality    = speciality.trim()
-    if (suburb.trim())       params.suburb        = suburb.trim()
-    if (practiceName.trim()) params.practice_name = practiceName.trim()
+    if (firstName.trim())        params.first_name        = firstName.trim()
+    if (lastName.trim())         params.last_name         = lastName.trim()
+    if (speciality.trim())       params.speciality        = speciality.trim()
+    if (suburb.trim())           params.suburb            = suburb.trim()
+    if (practiceName.trim())     params.practice_name     = practiceName.trim()
+    if (practiceAddress.trim())  params.practice_address  = practiceAddress.trim()
+    if (ahpraNo.trim())          params.ahpra_no          = ahpraNo.trim()
+    if (email.trim())            params.email             = email.trim()
 
     // Clear results if all fields empty
     if (Object.keys(params).length === 0) {
@@ -114,7 +120,7 @@ export function RecipientSearchDialog({
     return () => {
       if (debounceTimer.current) clearTimeout(debounceTimer.current)
     }
-  }, [firstName, lastName, speciality, suburb, practiceName, doSearch])
+  }, [firstName, lastName, speciality, suburb, practiceName, practiceAddress, ahpraNo, email, doSearch])
 
   function handleSelect(result: SearchResult) {
     onSelect(result)
@@ -128,6 +134,9 @@ export function RecipientSearchDialog({
     setSpeciality("")
     setSuburb("")
     setPracticeName("")
+    setPracticeAddress("")
+    setAhpraNo("")
+    setEmail("")
     setResults([])
     setHasSearched(false)
     setUsedParams({})
@@ -219,6 +228,48 @@ export function RecipientSearchDialog({
             />
             {practiceName && (
               <button onClick={() => setPracticeName("")} className="absolute right-2 top-7 text-muted-foreground hover:text-foreground">
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+          <div className="col-span-2 relative">
+            <Label className="text-xs text-muted-foreground">Practice Address</Label>
+            <Input
+              placeholder="e.g. 123 Collins St, Melbourne"
+              value={practiceAddress}
+              onChange={(e) => setPracticeAddress(e.target.value)}
+              className="mt-1 h-8 text-sm pr-7"
+            />
+            {practiceAddress && (
+              <button onClick={() => setPracticeAddress("")} className="absolute right-2 top-7 text-muted-foreground hover:text-foreground">
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+          <div className="relative">
+            <Label className="text-xs text-muted-foreground">AHPRA Number</Label>
+            <Input
+              placeholder="e.g. MED0001234567"
+              value={ahpraNo}
+              onChange={(e) => setAhpraNo(e.target.value)}
+              className="mt-1 h-8 text-sm pr-7"
+            />
+            {ahpraNo && (
+              <button onClick={() => setAhpraNo("")} className="absolute right-2 top-7 text-muted-foreground hover:text-foreground">
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+          <div className="relative">
+            <Label className="text-xs text-muted-foreground">Email Address</Label>
+            <Input
+              placeholder="e.g. dr.smith@clinic.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="mt-1 h-8 text-sm pr-7"
+            />
+            {email && (
+              <button onClick={() => setEmail("")} className="absolute right-2 top-7 text-muted-foreground hover:text-foreground">
                 <X className="h-3 w-3" />
               </button>
             )}
