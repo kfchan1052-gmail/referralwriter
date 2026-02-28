@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useState, useEffect, type ReactNode } from "react"
+import { createContext, useContext, useState, useEffect, useMemo, useCallback, type ReactNode } from "react"
 import type { User } from "@/components/login-page"
 
 export interface LetterData {
@@ -111,6 +111,7 @@ interface LetterContextType {
 const LetterContext = createContext<LetterContextType | undefined>(undefined)
 
 export function LetterProvider({ children, user }: { children: ReactNode; user?: User }) {
+
   const [data, setData] = useState<LetterData>(() => {
     if (user) {
       return {
@@ -132,12 +133,15 @@ export function LetterProvider({ children, user }: { children: ReactNode; user?:
     return defaultData
   })
 
-  const updateField = <K extends keyof LetterData>(key: K, value: LetterData[K]) => {
-    setData((prev) => ({ ...prev, [key]: value }))
-  }
+ const updateField = useCallback(<K extends keyof LetterData>(key: K, value: LetterData[K]) => {
+  setData((prev) => ({ ...prev, [key]: value }))
+}, [])
+
+  const contextValue = useMemo(() => ({ data, setData, updateField }), [data, updateField])
+
 
   return (
-    <LetterContext.Provider value={{ data, setData, updateField }}>
+    <LetterContext.Provider value={contextValue}>
       {children}
     </LetterContext.Provider>
   )

@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, useEffect } from "react"
+import { useRef, useState, useEffect , useCallback} from "react"
 import { LetterProvider } from "@/lib/letter-context"
 import { ControlPanel } from "@/components/control-panel"
 import { LetterDraftPanel, type LetterDraftPanelRef } from "@/components/letter-draft-panel"
@@ -32,6 +32,9 @@ export default function Home() {
     checkSession()
   }, [])
 
+   // ADD THIS NEW LINE:
+  const handleLogout = useCallback(() => setUser(null), [])
+
   if (checking) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
@@ -46,12 +49,16 @@ export default function Home() {
 
   return (
     <LetterProvider user={user}>
+
       <AppContent user={user} onLogout={() => setUser(null)} />
+
     </LetterProvider>
   )
 }
 
 function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
+
+  
   const letterDraftRef = useRef<LetterDraftPanelRef>(null)
   const [showAdmin, setShowAdmin] = useState(false)
   const [controlPanelOpen, setControlPanelOpen] = useState(true)

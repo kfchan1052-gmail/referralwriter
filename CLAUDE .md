@@ -1,5 +1,5 @@
 # CLAUDE.md
-timestamp:saturday, 7pm, 21/2/2026
+timestamp: wednesday, 25/2/2026
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
@@ -104,8 +104,9 @@ signatureImage: "http://localhost:3003/public/images/signature.jpg"
 
 This repo has three API complexity options on separate git branches:
 - `master` (option1): Simple API, port 3001
-- `option2` (current): Moderate API with pagination, routing, logging — **port 3003** - YOU ARE HERE
+- `option2`: Moderate API with pagination, routing, logging — **port 3003**
 - `option3`: Advanced API (port 3005)
+- `option2-login` (**current**): Based on option2 — adds login page, Deepgram speech API, panel toggles, expanded search fields — **port 3003** - YOU ARE HERE
 
 The backend `server.js` header comment and `backend/CURRENT_OPTION.md` indicate which option is active.
 
@@ -116,3 +117,16 @@ The backend `server.js` header comment and `backend/CURRENT_OPTION.md` indicate 
 - `.gitignore` excludes: `node_modules/`, `.next/`, `.env*.local`, `*.db`, `*.sqlite`, `.env`
 - The `.next/` build folder is excluded from git — regenerate locally with `npm run build`.
 - The `backend/.env` file is excluded from git — recreate manually on new machines.
+
+---
+
+## Recent Changes (as of 25/2/2026)
+
+The following features were added after the initial CLAUDE.md was written:
+
+- **Login Page**: A simple login page has been added to the frontend.
+- **Speech-to-Text**: Dual API support added — **Deepgram API** alongside the existing **WebKit Web Speech API** (`webkitSpeechRecognition`). Both are available for dictation input.
+- **API Comparison/Testing Page**: A dedicated testing page was added to compare the performance of Deepgram vs WebKit speech recognition side by side.
+- **Left Side Panel Toggle**: The left (control) panel can now be hidden and shown by the user.
+- **Bottom Panel Toggle**: The bottom panel can now be hidden and shown by the user.
+- **Expanded Recipient Search Dialog**: Three additional search fields have been added to the pop-up recipient search window (practice address, AHPRA number, email address).

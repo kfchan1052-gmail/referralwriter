@@ -2,7 +2,7 @@
 
 import { useLetterData } from "@/lib/letter-context"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { useRef, useEffect, useState, useCallback, forwardRef, useImperativeHandle } from "react"
+import { useRef, useEffect, useState, useCallback, useMemo, forwardRef, useImperativeHandle } from "react"
 import { ZoomIn, ZoomOut } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
@@ -30,8 +30,9 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
   const [zoomLevel, setZoomLevel] = useState(1)
   const baseScaleRef = useRef(1)
   const [sigImageLoaded, setSigImageLoaded] = useState<HTMLImageElement | null>(null)
-
-  // Preload signature image
+  
+  /*
+  //Preload signature image
   useEffect(() => {
     if (data.signatureImage) {
       const img = new window.Image()
@@ -44,16 +45,24 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
     }
   }, [data.signatureImage])
 
+*/
+
   useImperativeHandle(ref, () => ({
     getPages: () => canvasRefs.current.filter(Boolean),
   }))
 
-  // Calculate pages from content
-  const senderFullName = [data.senderSalutation, data.senderFirstName, data.senderLastName].filter(Boolean).join(" ")
-  const recipientFullName = [data.recipientSalutation, data.recipientFirstName, data.recipientLastName].filter(Boolean).join(" ")
 
-  const calculatePages = useCallback(() => {
-    const allLines: string[] = []
+
+    // Calculate pages from content
+  const senderFullName = useMemo(() =>
+    [data.senderSalutation, data.senderFirstName, data.senderLastName].filter(Boolean).join(" "),
+    [data.senderSalutation, data.senderFirstName, data.senderLastName])
+
+  const recipientFullName = useMemo(() =>
+    [data.recipientSalutation, data.recipientFirstName, data.recipientLastName].filter(Boolean).join(" "),
+    [data.recipientSalutation, data.recipientFirstName, data.recipientLastName])
+    const calculatePages = useCallback(() => {
+      const allLines: string[] = []
 
     // Recipient info
     if (data.recipientFirstName || data.recipientLastName) {
@@ -154,10 +163,12 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
     setPages(pageArray)
   }, [data.recipientSalutation, data.recipientFirstName, data.recipientLastName, data.recipientClinicName, data.recipientClinicAddressLine1, data.recipientClinicAddressLine2, data.recipientEmail, data.cc2Salutation, data.cc2FirstName, data.cc2LastName, data.cc2ClinicName, data.cc2ClinicAddressLine1, data.cc2ClinicAddressLine2, data.cc2Email, data.date, data.patientName, data.patientDOB, data.patientAddressLine1, data.patientAddressLine2, data.patientPhone, data.body, data.signatureImage, data.senderPostNominals, data.senderProviderNumber, data.senderSpeciality, senderFullName])
 
-  useEffect(() => {
-    calculatePages()
-  }, [calculatePages])
+  
+  //useEffect(() => {
+    //calculatePages()
+  //}, [calculatePages])
 
+  
   // Render pages on canvas
   useEffect(() => {
     canvasRefs.current = canvasRefs.current.slice(0, pages.length)

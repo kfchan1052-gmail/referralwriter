@@ -3,7 +3,7 @@
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Download, Send } from "lucide-react"
-import { useState, useEffect, useCallback, type RefObject } from "react"
+import { useState, useEffect, useCallback, useRef,type RefObject } from "react"
 import type { LetterDraftPanelRef } from "@/components/letter-draft-panel"
 import { useLetterData } from "@/lib/letter-context"
 
@@ -31,12 +31,23 @@ export function ThumbnailsPanel({ letterDraftRef }: ThumbnailsPanelProps) {
     setThumbnails(newThumbnails)
   }, [letterDraftRef])
 
-  // Update thumbnails when data changes
-  useEffect(() => {
-    const timer = setTimeout(updateThumbnails, 300)
-    return () => clearTimeout(timer)
-  }, [data, updateThumbnails])
 
+  /*
+  // Update thumbnails when data changes
+ const isMounted = useRef(false)
+
+useEffect(() => {
+  if (!isMounted.current) {
+    isMounted.current = true
+    return
+  }
+  const timer = setTimeout(updateThumbnails, 500)
+  return () => clearTimeout(timer)
+}, [data.body, data.date, data.patientName, data.recipientFirstName,
+    data.recipientLastName, data.senderFirstName, data.signatureImage,
+    updateThumbnails])
+
+    */
   async function exportPDF() {
     if (!letterDraftRef.current) return
     setIsExporting(true)
