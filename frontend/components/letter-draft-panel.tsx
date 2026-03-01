@@ -31,21 +31,22 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
   const baseScaleRef = useRef(1)
   const [sigImageLoaded, setSigImageLoaded] = useState<HTMLImageElement | null>(null)
   
-  /*
-  //Preload signature image
+  // Preload signature image - use ref to prevent re-loading same URL
+  const sigImageSrcRef = useRef<string>("")
   useEffect(() => {
-    if (data.signatureImage) {
-      const img = new window.Image()
-      img.crossOrigin = "anonymous"
-      img.onload = () => setSigImageLoaded(img)
-      img.onerror = () => setSigImageLoaded(null)
-      img.src = data.signatureImage
-    } else {
+    if (!data.signatureImage) {
       setSigImageLoaded(null)
+      sigImageSrcRef.current = ""
+      return
     }
+    if (data.signatureImage === sigImageSrcRef.current) return
+    sigImageSrcRef.current = data.signatureImage
+    const img = new window.Image()
+    img.crossOrigin = "anonymous"
+    img.onload = () => setSigImageLoaded(img)
+    img.onerror = () => setSigImageLoaded(null)
+    img.src = data.signatureImage
   }, [data.signatureImage])
-
-*/
 
   useImperativeHandle(ref, () => ({
     getPages: () => canvasRefs.current.filter(Boolean),
@@ -164,10 +165,10 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
   }, [data.recipientSalutation, data.recipientFirstName, data.recipientLastName, data.recipientClinicName, data.recipientClinicAddressLine1, data.recipientClinicAddressLine2, data.recipientEmail, data.cc2Salutation, data.cc2FirstName, data.cc2LastName, data.cc2ClinicName, data.cc2ClinicAddressLine1, data.cc2ClinicAddressLine2, data.cc2Email, data.date, data.patientName, data.patientDOB, data.patientAddressLine1, data.patientAddressLine2, data.patientPhone, data.body, data.signatureImage, data.senderPostNominals, data.senderProviderNumber, data.senderSpeciality, senderFullName])
 
   
-  //useEffect(() => {
-    //calculatePages()
-  //}, [calculatePages])
-
+ useEffect(() => {
+    calculatePages()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.body, data.date, data.patientName, data.recipientFirstName, data.recipientLastName, data.senderFirstName, data.senderLastName, data.senderSalutation, data.signatureImage, data.senderPostNominals, data.senderProviderNumber, data.senderSpeciality, data.recipientSalutation, data.recipientClinicName, data.recipientClinicAddressLine1, data.recipientClinicAddressLine2, data.recipientEmail, data.cc2FirstName, data.cc2LastName, data.cc2Salutation, data.cc2ClinicName, data.cc2ClinicAddressLine1, data.cc2ClinicAddressLine2, data.cc2Email, data.patientDOB, data.patientAddressLine1, data.patientAddressLine2, data.patientPhone])
   
   // Render pages on canvas
   useEffect(() => {

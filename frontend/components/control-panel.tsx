@@ -1168,7 +1168,7 @@ export function ControlPanel() {
                   }}
                 >
                   <ImagePlus className="mr-1 h-3 w-3" />
-                  <span className="text-xs">Saved</span>
+                  <span className="text-xs">Use Saved</span>
                 </Button>
                 <Button
                   variant={signatureMode === "draw" ? "default" : "ghost"}
@@ -1198,6 +1198,16 @@ export function ControlPanel() {
                 onChange={(dataUrl) => updateField("signatureImage", dataUrl)}
               />
             )}
+            <div className="mt-1 flex justify-start">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 px-2"
+                onClick={() => updateField("signatureImage", "")}
+              >
+                <span className="text-xs">Clear Signature</span>
+              </Button>
+            </div>
           </section>
 
           <Separator />

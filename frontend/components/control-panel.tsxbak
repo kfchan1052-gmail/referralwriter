@@ -118,6 +118,8 @@ const SAVED_RECIPIENTS = [
   },
 ]
 
+const DEEPGRAM_API_KEY = "0a24be660662c358051b6a32a5a69742cf8d6b0b"
+
 export function ControlPanel() {
   const { data, updateField } = useLetterData()
   const [isGlobalDictating, setIsGlobalDictating] = useState(false)
@@ -130,8 +132,11 @@ export function ControlPanel() {
   const [isPolishing, setIsPolishing] = useState(false)
   const [polishError, setPolishError] = useState("")
   const [interimText, setInterimText] = useState("")
+  const [dictationEngine, setDictationEngine] = useState<"deepgram" | "webkit">("deepgram")
   const confirmedBodyRef = useRef<string>("")
   const recognitionRef = useRef<SpeechRecognition | null>(null)
+  const wsRef = useRef<WebSocket | null>(null)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const bodyRef = useRef<string>("")
 
 
@@ -247,21 +252,85 @@ export function ControlPanel() {
     updateField("cc2Email", recipient.email)
   }
 
+  async function startDeepgramDictation() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      confirmedBodyRef.current = bodyRef.current
+
+      const ws = new WebSocket(
+        `wss://api.deepgram.com/v1/listen?language=en-AU&model=nova-2-medical&punctuate=true&interim_results=true`,
+        ["token", DEEPGRAM_API_KEY]
+      )
+
+      ws.onopen = () => {
+        setIsDictatingBody(true)
+        const mediaRecorder = new MediaRecorder(stream, { mimeType: "audio/webm" })
+        mediaRecorder.ondataavailable = (e) => {
+          if (ws.readyState === WebSocket.OPEN) ws.send(e.data)
+        }
+        mediaRecorder.start(250)
+        mediaRecorderRef.current = mediaRecorder
+      }
+
+      ws.onmessage = (msg) => {
+        const data = JSON.parse(msg.data)
+        const transcript = data?.channel?.alternatives?.[0]?.transcript
+        if (!transcript) return
+
+        if (data.is_final) {
+          confirmedBodyRef.current = confirmedBodyRef.current + transcript + " "
+          bodyRef.current = confirmedBodyRef.current
+          setInterimText("")
+          updateField("body", confirmedBodyRef.current)
+        } else {
+          setInterimText(transcript)
+          updateField("body", confirmedBodyRef.current + transcript)
+        }
+      }
+
+      ws.onerror = () => {
+        setInterimText("")
+        setIsDictatingBody(false)
+        stream.getTracks().forEach(t => t.stop())
+      }
+
+      ws.onclose = () => {
+        setInterimText("")
+        setIsDictatingBody(false)
+        stream.getTracks().forEach(t => t.stop())
+      }
+
+      wsRef.current = ws
+    } catch {
+      alert("Microphone access denied.")
+    }
+  }
+
+  function stopDeepgramDictation() {
+    mediaRecorderRef.current?.stop()
+    wsRef.current?.close()
+  }
+
   function startBodyDictation() {
-    if (!("webkitSpeechRecognition" in window || "SpeechRecognition" in window)) {
-      alert("Speech recognition is not supported in this browser.")
+    if (isDictatingBody) {
+      if (dictationEngine === "deepgram") stopDeepgramDictation()
+      else recognitionRef.current?.stop()
+      setIsDictatingBody(false)
       return
     }
 
+    if (dictationEngine === "deepgram") {
+      startDeepgramDictation()
+      return
+    }
+
+    // WebKit fallback
     const SpeechRecognitionClass =
       (window as unknown as { SpeechRecognition?: typeof SpeechRecognition }).SpeechRecognition ||
       (window as unknown as { webkitSpeechRecognition?: typeof SpeechRecognition }).webkitSpeechRecognition
 
-    if (!SpeechRecognitionClass) return
-
-    if (isDictatingBody) {
-      recognitionRef.current?.stop()
-      setIsDictatingBody(false)
+    if (!SpeechRecognitionClass) {
+      alert("Speech recognition is not supported in this browser.")
       return
     }
 
@@ -269,49 +338,27 @@ export function ControlPanel() {
     recognition.continuous = true
     recognition.interimResults = true
     recognition.lang = "en-AU"
-
-    // Snapshot of confirmed body text when dictation starts
     confirmedBodyRef.current = bodyRef.current
 
     recognition.onresult = (event: SpeechRecognitionEvent) => {
       let finalTranscript = ""
       let interimTranscript = ""
-
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const transcript = event.results[i][0].transcript
-        if (event.results[i].isFinal) {
-          finalTranscript += transcript
-        } else {
-          interimTranscript += transcript
-        }
+        if (event.results[i].isFinal) finalTranscript += transcript
+        else interimTranscript += transcript
       }
-
-      // Append confirmed final text to the confirmed base
       if (finalTranscript) {
         confirmedBodyRef.current = confirmedBodyRef.current + finalTranscript
         bodyRef.current = confirmedBodyRef.current
         setInterimText("")
       }
-
-      // Show interim text as a preview
-      if (interimTranscript) {
-        setInterimText(interimTranscript)
-      }
-
-      // Update the field with confirmed + interim preview
+      if (interimTranscript) setInterimText(interimTranscript)
       updateField("body", confirmedBodyRef.current + interimTranscript)
     }
 
-    recognition.onerror = () => {
-      setInterimText("")
-      setIsDictatingBody(false)
-    }
-
-    recognition.onend = () => {
-      setInterimText("")
-      setIsDictatingBody(false)
-    }
-
+    recognition.onerror = () => { setInterimText(""); setIsDictatingBody(false) }
+    recognition.onend = () => { setInterimText(""); setIsDictatingBody(false) }
     recognitionRef.current = recognition
     recognition.start()
     setIsDictatingBody(true)
@@ -1121,7 +1168,7 @@ export function ControlPanel() {
                   }}
                 >
                   <ImagePlus className="mr-1 h-3 w-3" />
-                  <span className="text-xs">Saved</span>
+                  <span className="text-xs">Use Saved</span>
                 </Button>
                 <Button
                   variant={signatureMode === "draw" ? "default" : "ghost"}
@@ -1146,10 +1193,34 @@ export function ControlPanel() {
                 />
               </div>
             ) : (
-              <SignaturePad
-                value={data.signatureImage}
-                onChange={(dataUrl) => updateField("signatureImage", dataUrl)}
-              />
+              <>
+                <SignaturePad
+                  value={data.signatureImage}
+                  onChange={(dataUrl) => updateField("signatureImage", dataUrl)}
+                />
+                <div className="mt-1 flex gap-1 justify-end">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-6 px-2"
+                    onClick={() => updateField("signatureImage", "")}
+                  >
+                    <span className="text-xs">Clear</span>
+                  </Button>
+                  <Button
+                    variant="default"
+                    size="sm"
+                    className="h-6 px-2"
+                    onClick={() => {
+                      if (data.signatureImage) {
+                        updateField("signatureImage", data.signatureImage)
+                      }
+                    }}
+                  >
+                    <span className="text-xs">Add</span>
+                  </Button>
+                </div>
+              </>
             )}
           </section>
 
