@@ -14,9 +14,9 @@ const chokidar = require("chokidar")
 function getDefaultScreenshotFolder() {
   const platform = process.platform
   const home = os.homedir()
-  if (platform === "linux")  return path.join(home, "Pictures", "Screenshots")
+  if (platform === "linux")  return path.join(home, "pictures", "writer-screenshots")
   if (platform === "darwin") return path.join(home, "Desktop")           // Mac saves to Desktop by default
-  if (platform === "win32")  return path.join(home, "Pictures", "Screenshots")
+  if (platform === "win32")  return path.join(home, "pictures", "writer-screenshots")
   return path.join(home, "Pictures")
 }
 

@@ -32,22 +32,19 @@ export function ThumbnailsPanel({ letterDraftRef }: ThumbnailsPanelProps) {
   }, [letterDraftRef])
 
 
-  /*
   // Update thumbnails when data changes
- const isMounted = useRef(false)
+  const isMounted = useRef(false)
 
-useEffect(() => {
-  if (!isMounted.current) {
-    isMounted.current = true
-    return
-  }
-  const timer = setTimeout(updateThumbnails, 500)
-  return () => clearTimeout(timer)
-}, [data.body, data.date, data.patientName, data.recipientFirstName,
-    data.recipientLastName, data.senderFirstName, data.signatureImage,
-    updateThumbnails])
-
-    */
+  useEffect(() => {
+    if (!isMounted.current) {
+      isMounted.current = true
+      return
+    }
+    const timer = setTimeout(updateThumbnails, 500)
+    return () => clearTimeout(timer)
+  }, [data.body, data.date, data.patientName, data.recipientFirstName,
+      data.recipientLastName, data.senderFirstName, data.signatureImage,
+      updateThumbnails])
   async function exportPDF() {
     if (!letterDraftRef.current) return
     setIsExporting(true)
