@@ -702,11 +702,19 @@ const transporter = nodemailer.createTransport({
 
 emailRouter.post("/send", async (req, res) => {
   try {
-    const { to, cc, subject, html } = req.body;
+    const { to, cc, subject, html, screenshotAttachments } = req.body;
 
     if (!to) {
       return res.status(400).json({ success: false, error: "Recipient email (to) is required" });
     }
+
+    // Build attachments array from screenshots
+    const attachments = (screenshotAttachments || []).map(a => ({
+      filename: a.filename,
+      content: a.content,
+      encoding: "base64",
+      contentType: a.contentType || "image/png",
+    }))
 
     await transporter.sendMail({
       from: process.env.EMAIL_FROM,
@@ -714,6 +722,7 @@ emailRouter.post("/send", async (req, res) => {
       cc: cc || undefined,
       subject: subject || "Referral Letter",
       html: html || "<p>Please find the referral letter attached.</p>",
+      attachments,
     });
 
     res.json({ success: true, message: "Email sent successfully" });
@@ -724,6 +733,8 @@ emailRouter.post("/send", async (req, res) => {
 });
 
 // ==================== MOUNT ROUTERS ====================
+
+const { router: screenshotsRouter, setupScreenshotWatcher } = require("./routes/screenshots");
 
 app.get("/api/health", (req, res) => {
   res.json({ 
@@ -742,6 +753,7 @@ app.use("/api/email", emailRouter);
 app.use("/api/ai", aiRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/users", usersRouter);
+app.use("/api/screenshots", screenshotsRouter);
 
 // Error handling middleware
 app.use((err, req, res, next) => {
@@ -762,7 +774,14 @@ app.use((req, res) => {
   });
 });
 
-app.listen(PORT, () => {
+const http = require("http");
+const { WebSocketServer } = require("ws");
+
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server });
+setupScreenshotWatcher(wss);
+
+server.listen(PORT, () => {
   console.log(`✅ Moderate REST API running on http://localhost:${PORT}`);
   console.log(`📋 API Routes:`);
   console.log(`   GET  /api/health`);
@@ -777,6 +796,8 @@ app.listen(PORT, () => {
   console.log(`   GET  /api/utils/suburbs`);
   console.log(`   GET  /api/utils/postcodes`);
   console.log(`   GET  /api/utils/stats`);
+  console.log(`   GET  /api/screenshots`);
+  console.log(`   WS   ws://localhost:${PORT}/ws/screenshots`);
 });
 
 process.on('uncaughtException', (err) => console.error('UNCAUGHT:', err));

@@ -28,6 +28,7 @@ import {
   Loader2,
 } from "lucide-react"
 import { SignaturePad } from "@/components/signature-pad"
+import { ScreenshotPanel } from "@/components/screenshot-panel"
 import { useRef, useState } from "react"
 import { SpeechRecognition, SpeechRecognitionEvent } from "types/speech-recognition" // Assuming SpeechRecognition and SpeechRecognitionEvent are declared in a types file
 
@@ -120,8 +121,9 @@ const SAVED_RECIPIENTS = [
 
 const DEEPGRAM_API_KEY = "0a24be660662c358051b6a32a5a69742cf8d6b0b"
 
-export function ControlPanel() {
+export function ControlPanel({ onScreenshotSelectionChange }: { onScreenshotSelectionChange?: (files: any[]) => void }) {
   const { data, updateField } = useLetterData()
+  const handleScreenshotSelectionChange = (files: any[]) => { onScreenshotSelectionChange?.(files) }
   const [isGlobalDictating, setIsGlobalDictating] = useState(false)
   const [isDictatingBody, setIsDictatingBody] = useState(false)
   const [isDictatingPatient, setIsDictatingPatient] = useState(false)
@@ -1235,6 +1237,12 @@ export function ControlPanel() {
               </SelectContent>
             </Select>
           </section>
+
+          <Separator />
+
+          {/* Screenshots */}
+          <ScreenshotPanel onSelectionChange={handleScreenshotSelectionChange} />
+
         </div>
       </ScrollArea>
       <RecipientSearchDialog

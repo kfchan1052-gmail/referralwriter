@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, useEffect , useCallback} from "react"
+import { useRef, useState, useEffect, useCallback } from "react"
 import { LetterProvider } from "@/lib/letter-context"
 import { ControlPanel } from "@/components/control-panel"
 import { LetterDraftPanel, type LetterDraftPanelRef } from "@/components/letter-draft-panel"
@@ -10,6 +10,7 @@ import { LoginPage, type User } from "@/components/login-page"
 import { AdminPanel } from "@/components/admin-panel"
 import { Button } from "@/components/ui/button"
 import { LogOut, Users, Loader2, ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from "lucide-react"
+import { ScreenshotFile } from "@/components/screenshot-panel"
 
 const API_URL = "http://localhost:3003"
 
@@ -32,7 +33,6 @@ export default function Home() {
     checkSession()
   }, [])
 
-   // ADD THIS NEW LINE:
   const handleLogout = useCallback(() => setUser(null), [])
 
   if (checking) {
@@ -49,20 +49,21 @@ export default function Home() {
 
   return (
     <LetterProvider user={user}>
-
-      <AppContent user={user} onLogout={() => setUser(null)} />
-
+      <AppContent user={user} onLogout={handleLogout} />
     </LetterProvider>
   )
 }
 
 function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
-
-  
   const letterDraftRef = useRef<LetterDraftPanelRef>(null)
   const [showAdmin, setShowAdmin] = useState(false)
   const [controlPanelOpen, setControlPanelOpen] = useState(true)
   const [emailPanelOpen, setEmailPanelOpen] = useState(true)
+  const [selectedScreenshots, setSelectedScreenshots] = useState<ScreenshotFile[]>([])
+
+  const handleScreenshotSelectionChange = useCallback((files: ScreenshotFile[]) => {
+    setSelectedScreenshots(files)
+  }, [])
 
   async function handleLogout() {
     await fetch(`${API_URL}/api/auth/logout`, { method: "POST", credentials: "include" })
@@ -110,7 +111,7 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
           style={{ width: controlPanelOpen ? "510px" : "0px" }}
         >
           <div className="w-[510px] h-full overflow-hidden">
-            <ControlPanel />
+            <ControlPanel onScreenshotSelectionChange={handleScreenshotSelectionChange} />
           </div>
         </div>
 
@@ -136,7 +137,6 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
 
           {/* Email panel with collapse toggle */}
           <div className="flex-shrink-0">
-            {/* Email toggle bar */}
             <button
               onClick={() => setEmailPanelOpen(!emailPanelOpen)}
               className="w-full flex items-center justify-between px-4 py-2 bg-primary/10 border-t-2 border-primary hover:bg-primary/20 transition-colors"
@@ -149,12 +149,11 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
               }
             </button>
 
-            {/* Collapsible email panel */}
             <div
               className="overflow-hidden transition-all duration-300 ease-in-out"
               style={{ maxHeight: emailPanelOpen ? "400px" : "0px" }}
             >
-              <EmailLetterPanel />
+              <EmailLetterPanel screenshotAttachments={selectedScreenshots} />
             </div>
           </div>
         </div>
