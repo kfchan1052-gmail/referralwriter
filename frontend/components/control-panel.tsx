@@ -29,9 +29,13 @@ import {
 } from "lucide-react"
 import { SignaturePad } from "@/components/signature-pad"
 import { ScreenshotPanel } from "@/components/screenshot-panel"
+
+import { GlobalDictationPopup, type ParsedFields } from "@/components/global-dictation-popup"
+import { SenderSearchDialog, type SenderSearchInitial } from "@/components/sender-search-dialog"
+
 import { useRef, useState } from "react"
 import { SpeechRecognition, SpeechRecognitionEvent } from "types/speech-recognition" // Assuming SpeechRecognition and SpeechRecognitionEvent are declared in a types file
-
+import { SenderConfirmDialog, type SenderCandidate } from "@/components/sender-confirm-dialog"
 const SAVED_SENDERS = [
   {
     id: "chan-adelaide-tooth",
@@ -125,6 +129,7 @@ export function ControlPanel({ onScreenshotSelectionChange }: { onScreenshotSele
   const { data, updateField } = useLetterData()
   const handleScreenshotSelectionChange = (files: any[]) => { onScreenshotSelectionChange?.(files) }
   const [isGlobalDictating, setIsGlobalDictating] = useState(false)
+  const [showDictationPopup, setShowDictationPopup] = useState(false)
   const [isDictatingBody, setIsDictatingBody] = useState(false)
   const [isDictatingPatient, setIsDictatingPatient] = useState(false)
   const [isEditingUserInfo, setIsEditingUserInfo] = useState(false)
@@ -132,6 +137,13 @@ export function ControlPanel({ onScreenshotSelectionChange }: { onScreenshotSele
   const [isCC2SearchOpen, setIsCC2SearchOpen] = useState(false)
   const [signatureMode, setSignatureMode] = useState<"image" | "draw">("image")
   const [isPolishing, setIsPolishing] = useState(false)
+
+ const [senderSearchOpen, setSenderSearchOpen] = useState(false)
+ const [senderSearchInitial, setSenderSearchInitial] = useState<SenderSearchInitial>({})
+
+ const [recipientSearchOpen, setRecipientSearchOpen] = useState(false)
+ const [recipientSearchInitial, setRecipientSearchInitial] = useState<Record<string, string>>({})
+
   const [polishError, setPolishError] = useState("")
   const [interimText, setInterimText] = useState("")
   const [dictationEngine, setDictationEngine] = useState<"deepgram" | "webkit">("deepgram")
@@ -523,13 +535,16 @@ export function ControlPanel({ onScreenshotSelectionChange }: { onScreenshotSele
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">Control Panel</h2>
         <Button
-          variant={isGlobalDictating ? "default" : "outline"}
+          variant={showDictationPopup ? "default" : "outline"}
           size="sm"
-          onClick={startGlobalDictation}
-          className={isGlobalDictating ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}
+          onClick={() => setShowDictationPopup(true)}
+          className={`relative ${showDictationPopup ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}`}
         >
+          {showDictationPopup && (
+            <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-red-500 animate-ping" />
+          )}
           <Mic className="mr-1.5 h-3.5 w-3.5" />
-          {isGlobalDictating ? "Stop" : "Global Dictate"}
+          {showDictationPopup ? "Dictating…" : "Global Dictate"}
         </Button>
       </div>
 
@@ -1255,6 +1270,59 @@ export function ControlPanel({ onScreenshotSelectionChange }: { onScreenshotSele
         onOpenChange={setIsCC2SearchOpen}
         onSelect={handleCC2Select}
       />
+
+{/* Global Dictation Popup */}
+{showDictationPopup && (
+  <GlobalDictationPopup
+    onClose={() => setShowDictationPopup(false)}
+    onSave={(fields: ParsedFields, _rawText: string) => {
+      // ── Recipient ──
+      setRecipientSearchInitial({
+  firstName:  fields.recipientFirstName  || "",
+  lastName:   fields.recipientLastName   || "",
+  speciality: fields.recipientSpeciality || "",
+  suburb:     fields.recipientSuburb     || "",
+})
+setRecipientSearchOpen(true)
+      // ── Patient ──
+      if (fields.patientName)  updateField("patientName",  fields.patientName)
+      if (fields.patientDOB)   updateField("patientDOB",   fields.patientDOB)
+      if (fields.patientPhone) updateField("patientPhone", fields.patientPhone)
+      // ── Body ──
+      if (fields.body) updateField("body", (data.body ? data.body + "\n\n" : "") + fields.body)
+      // ── Sender → open search dialog pre-filled ──
+      setSenderSearchInitial({
+        firstName:    fields.senderFirstName,
+        lastName:     fields.senderLastName,
+        speciality:   fields.senderSpeciality,
+        practiceName: fields.senderClinicHint,
+        suburb:       fields.senderSuburb,
+      })
+      setSenderSearchOpen(true)
+    }}
+  />
+)}
+
+{/* Sender Match Dialog */}
+<SenderSearchDialog
+  open={senderSearchOpen}
+  onOpenChange={setSenderSearchOpen}
+  initial={senderSearchInitial}
+  onSelect={(result) => {
+    updateField("senderSalutation",    result.salutation    || "Dr")
+    updateField("senderFirstName",     result.first_name    || "")
+    updateField("senderLastName",      result.last_name     || "")
+    updateField("senderSpeciality",    result.speciality    || "")
+    updateField("senderClinicName",    result.practice_name || "")
+    updateField("senderAddressLine1",
+      [result.street_no, result.street_name, result.street_type].filter(Boolean).join(" "))
+    updateField("senderAddressLine2",
+      [result.suburb, result.post_code].filter(Boolean).join(" "))
+    updateField("senderPhone", result.practitioner_phone_no || "")
+    updateField("senderEmail", result.practitioner_email    || "")
+    updateField("senderAhpraNumber", result.ahpra_no        || "")
+  }}
+/>
     </div>
   )
 }
