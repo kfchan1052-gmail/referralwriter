@@ -36,39 +36,69 @@ interface SearchResult {
   score: number
 }
 
+export interface RecipientSearchInitial {
+  firstName?: string
+  lastName?: string
+  speciality?: string
+  suburb?: string
+  practiceName?: string
+  practiceAddress?: string
+  ahpraNo?: string
+  email?: string
+}
+
 interface RecipientSearchDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSelect: (result: SearchResult) => void
+  initialValues?: RecipientSearchInitial  // pre-filled from dictation
 }
 
 export function RecipientSearchDialog({
   open,
   onOpenChange,
   onSelect,
+  initialValues = {},
 }: RecipientSearchDialogProps) {
-  const [firstName, setFirstName] = useState("")
-  const [lastName, setLastName] = useState("")
-  const [speciality, setSpeciality] = useState("")
-  const [suburb, setSuburb] = useState("")
-  const [practiceName, setPracticeName] = useState("")
-  const [practiceAddress, setPracticeAddress] = useState("")
-  const [ahpraNo, setAhpraNo] = useState("")
-  const [email, setEmail] = useState("")
-  const [results, setResults] = useState<SearchResult[]>([])
-  const [loading, setLoading] = useState(false)
-  const [hasSearched, setHasSearched] = useState(false)
-  const [usedParams, setUsedParams] = useState<Record<string, string>>({})
-  const debounceTimer = useRef<NodeJS.Timeout | null>(null)
-  const abortRef = useRef<AbortController | null>(null)
+  const [firstName, setFirstName]             = useState(initialValues.firstName       || "")
+  const [lastName, setLastName]               = useState(initialValues.lastName        || "")
+  const [speciality, setSpeciality]           = useState(initialValues.speciality      || "")
+  const [suburb, setSuburb]                   = useState(initialValues.suburb          || "")
+  const [practiceName, setPracticeName]       = useState(initialValues.practiceName    || "")
+  const [practiceAddress, setPracticeAddress] = useState(initialValues.practiceAddress || "")
+  const [ahpraNo, setAhpraNo]                 = useState(initialValues.ahpraNo         || "")
+  const [email, setEmail]                     = useState(initialValues.email           || "")
 
-  const hasInput = firstName || lastName || speciality || suburb || practiceName || practiceAddress || ahpraNo || email
+  const [results, setResults]         = useState<SearchResult[]>([])
+  const [loading, setLoading]         = useState(false)
+  const [hasSearched, setHasSearched] = useState(false)
+  const [usedParams, setUsedParams]   = useState<Record<string, string>>({})
+
+  const debounceTimer = useRef<NodeJS.Timeout | null>(null)
+  const abortRef      = useRef<AbortController | null>(null)
+
+  const hasInput = firstName || lastName || speciality || suburb ||
+                   practiceName || practiceAddress || ahpraNo || email
+
+  // Re-populate fields whenever initialValues changes (new dictation result)
+  useEffect(() => {
+    if (open) {
+      setFirstName(initialValues.firstName       || "")
+      setLastName(initialValues.lastName         || "")
+      setSpeciality(initialValues.speciality     || "")
+      setSuburb(initialValues.suburb             || "")
+      setPracticeName(initialValues.practiceName || "")
+      setPracticeAddress(initialValues.practiceAddress || "")
+      setAhpraNo(initialValues.ahpraNo           || "")
+      setEmail(initialValues.email               || "")
+    }
+  }, [open, initialValues.firstName, initialValues.lastName, initialValues.speciality,
+      initialValues.suburb, initialValues.practiceName, initialValues.practiceAddress,
+      initialValues.ahpraNo, initialValues.email])
 
   const doSearch = useCallback(async (params: Record<string, string>) => {
-    // Cancel any in-flight request
     abortRef.current?.abort()
     abortRef.current = new AbortController()
-
     setLoading(true)
     try {
       const response = await fetch(`${API_URL}/api/search/recommend`, {
@@ -92,19 +122,18 @@ export function RecipientSearchDialog({
     }
   }, [])
 
-  // Trigger live search whenever any field changes
+  // Live search with debounce
   useEffect(() => {
     const params: Record<string, string> = {}
-    if (firstName.trim())        params.first_name        = firstName.trim()
-    if (lastName.trim())         params.last_name         = lastName.trim()
-    if (speciality.trim())       params.speciality        = speciality.trim()
-    if (suburb.trim())           params.suburb            = suburb.trim()
-    if (practiceName.trim())     params.practice_name     = practiceName.trim()
-    if (practiceAddress.trim())  params.practice_address  = practiceAddress.trim()
-    if (ahpraNo.trim())          params.ahpra_no          = ahpraNo.trim()
-    if (email.trim())            params.email             = email.trim()
+    if (firstName.trim())       params.first_name       = firstName.trim()
+    if (lastName.trim())        params.last_name        = lastName.trim()
+    if (speciality.trim())      params.speciality       = speciality.trim()
+    if (suburb.trim())          params.suburb           = suburb.trim()
+    if (practiceName.trim())    params.practice_name    = practiceName.trim()
+    if (practiceAddress.trim()) params.practice_address = practiceAddress.trim()
+    if (ahpraNo.trim())         params.ahpra_no         = ahpraNo.trim()
+    if (email.trim())           params.email            = email.trim()
 
-    // Clear results if all fields empty
     if (Object.keys(params).length === 0) {
       setResults([])
       setHasSearched(false)
@@ -113,14 +142,12 @@ export function RecipientSearchDialog({
       return
     }
 
-    // Debounce the search
     if (debounceTimer.current) clearTimeout(debounceTimer.current)
     debounceTimer.current = setTimeout(() => doSearch(params), DEBOUNCE_MS)
 
-    return () => {
-      if (debounceTimer.current) clearTimeout(debounceTimer.current)
-    }
-  }, [firstName, lastName, speciality, suburb, practiceName, practiceAddress, ahpraNo, email, doSearch])
+    return () => { if (debounceTimer.current) clearTimeout(debounceTimer.current) }
+  }, [firstName, lastName, speciality, suburb, practiceName,
+      practiceAddress, ahpraNo, email, doSearch])
 
   function handleSelect(result: SearchResult) {
     onSelect(result)
@@ -142,7 +169,6 @@ export function RecipientSearchDialog({
     setUsedParams({})
   }
 
-  // Reset when dialog closes
   useEffect(() => {
     if (!open) resetForm()
   }, [open])
@@ -158,6 +184,14 @@ export function RecipientSearchDialog({
             Search Recipient
           </DialogTitle>
         </DialogHeader>
+
+        {/* Pre-fill notice — only shown when opened from dictation */}
+        {(initialValues.firstName || initialValues.lastName ||
+          initialValues.speciality || initialValues.suburb) && (
+          <p className="text-xs text-muted-foreground bg-muted px-3 py-2 rounded">
+            🎙 Fields pre-filled from your dictation — refine if needed, then select your match below.
+          </p>
+        )}
 
         {/* Search Fields */}
         <div className="grid grid-cols-2 gap-3">
@@ -312,7 +346,6 @@ export function RecipientSearchDialog({
               <p className="text-sm">No results found. Try different search terms.</p>
             </div>
           )}
-
           {results.map((result, index) => (
             <div
               key={`${result.prac_id}-${result.practice_id}-${index}`}

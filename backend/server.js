@@ -685,6 +685,66 @@ ${body}`
     res.status(500).json({ success: false, error: error.message });
   }
 });
+aiRouter.post("/parse-dictation", requireAuth, async (req, res) => {
+  try {
+    const { text } = req.body
+    if (!text?.trim()) return res.status(400).json({ success: false, error: "No text provided." })
+
+    const message = await anthropic.messages.create({
+      model: "claude-haiku-4-5-20251001",
+      max_tokens: 1000,
+      messages: [{
+        role: "user",
+        content: `You are a medical referral letter assistant. Extract structured information from this dictated text and return ONLY a JSON object with these fields (omit any field not mentioned):
+
+SENDER (first-person speaker):
+- senderFirstName, senderLastName, senderSpeciality
+- senderClinicHint (short clinic/location name from first-person reference e.g. "Royal Adelaide")
+- senderSuburb
+
+RECIPIENT:
+- recipientSalutation, recipientFirstName, recipientLastName
+- recipientSpeciality, recipientClinicName, recipientSuburb
+
+PATIENT:
+- patientName, patientDOB (convert spoken to digits e.g. "first of the first nineteen eighty three" → "01/01/1983")
+- patientPhone (convert spoken to numeric e.g. "zero four three nine..." → "0439309140")
+
+BODY:
+- body (main clinical content, remove filler words like "uh", "um")
+
+Dictated text: "${text}"
+
+Return ONLY a single flat JSON object with no nested objects, no explanation.`
+      }]
+    })
+
+    const content = message.content[0].text
+    try {
+      
+      
+      const raw = JSON.parse(content.replace(/```json|```/g, "").trim())
+
+// Flatten nested structure if Claude returned nested objects
+const fields = {
+  ...(raw.sender     || {}),
+  ...(raw.recipient  || {}),
+  ...(raw.patient    || {}),
+  ...(typeof raw.body === "string" ? { body: raw.body } : {}),
+  // Also handle already-flat responses
+  ...( !raw.sender && !raw.recipient && !raw.patient ? raw : {} ),
+}
+      
+  
+      
+      res.json({ success: true, fields })
+    } catch {
+      res.json({ success: true, fields: { body: text } })
+    }
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message })
+  }
+})
 
 // ==================== EMAIL ROUTE ====================
 

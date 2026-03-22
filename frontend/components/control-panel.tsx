@@ -1276,6 +1276,7 @@ export function ControlPanel({ onScreenshotSelectionChange }: { onScreenshotSele
   <GlobalDictationPopup
     onClose={() => setShowDictationPopup(false)}
     onSave={(fields: ParsedFields, _rawText: string) => {
+     console.log("Parsed fields from backend:", JSON.stringify(fields, null, 2))
       // ── Recipient ──
       setRecipientSearchInitial({
   firstName:  fields.recipientFirstName  || "",
@@ -1283,7 +1284,7 @@ export function ControlPanel({ onScreenshotSelectionChange }: { onScreenshotSele
   speciality: fields.recipientSpeciality || "",
   suburb:     fields.recipientSuburb     || "",
 })
-setRecipientSearchOpen(true)
+
       // ── Patient ──
       if (fields.patientName)  updateField("patientName",  fields.patientName)
       if (fields.patientDOB)   updateField("patientDOB",   fields.patientDOB)
@@ -1292,9 +1293,9 @@ setRecipientSearchOpen(true)
       if (fields.body) updateField("body", (data.body ? data.body + "\n\n" : "") + fields.body)
       // ── Sender → open search dialog pre-filled ──
       setSenderSearchInitial({
-        firstName:    fields.senderFirstName,
-        lastName:     fields.senderLastName,
-        speciality:   fields.senderSpeciality,
+        firstName:    fields.senderFirstName  || data.senderFirstName,
+        lastName:     fields.senderLastName   || data.senderLastName,
+        speciality:   fields.senderSpeciality || data.senderSpeciality,
         practiceName: fields.senderClinicHint,
         suburb:       fields.senderSuburb,
       })
@@ -1321,8 +1322,19 @@ setRecipientSearchOpen(true)
     updateField("senderPhone", result.practitioner_phone_no || "")
     updateField("senderEmail", result.practitioner_email    || "")
     updateField("senderAhpraNumber", result.ahpra_no        || "")
+
+
+// 👈 ADD THE LINE HERE, after the last updateField
+    setTimeout(() => setRecipientSearchOpen(true), 150)
   }}
-/>
+  />{/* Recipient Match Dialog — triggered by dictation */}
+  <RecipientSearchDialog
+    open={recipientSearchOpen}
+    onOpenChange={setRecipientSearchOpen}
+    onSelect={handleRecipientSelect}
+    initialValues={recipientSearchInitial}
+  />
+
     </div>
   )
 }

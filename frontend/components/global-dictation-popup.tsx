@@ -5,9 +5,9 @@ import { Mic, MicOff, Pencil, Trash2, X, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
 const DEEPGRAM_API_KEY = "0a24be660662c358051b6a32a5a69742cf8d6b0b"
+const API_URL = "http://localhost:3003"
 
-// ─── Test sentence (Step 1) ──────────────────────────────────────────────────
-// Replace with "" and re-enable Deepgram auto-start when ready for live dictation
+// ─── Test sentence ────────────────────────────────────────────────────────────
 const TEST_DICTATION =
   "I would like to send a letter at my Royal Adelaide address to Peter Solder, the cardiologist " +
   "who works in Essendon. It is about the patient Jane Smith. Date of birth, first of the first " +
@@ -16,24 +16,20 @@ const TEST_DICTATION =
   "fifty percent. Uh, please review Jane and take over care as you see fit."
 
 export interface ParsedFields {
-  // Sender keywords (for SenderSearchDialog pre-fill)
   senderFirstName?: string
   senderLastName?: string
   senderSpeciality?: string
-  senderClinicHint?: string   // e.g. "Royal Adelaide"
+  senderClinicHint?: string
   senderSuburb?: string
-  // Recipient
   recipientSalutation?: string
   recipientFirstName?: string
   recipientLastName?: string
   recipientSpeciality?: string
   recipientClinicName?: string
   recipientSuburb?: string
-  // Patient
   patientName?: string
   patientDOB?: string
   patientPhone?: string
-  // Body
   body?: string
 }
 
@@ -62,8 +58,8 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
     }
   }, [rawText, interimText])
 
-  // NOTE: Deepgram auto-start disabled for Step 1/2 testing.
-  // Re-enable by uncommenting when live dictation is needed:
+  // NOTE: Deepgram auto-start disabled for testing.
+  // Uncomment to re-enable live dictation:
   //
   // useEffect(() => {
   //   startListening()
@@ -143,52 +139,15 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
   }
 
   async function parseWithClaude(text: string): Promise<ParsedFields> {
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
+    const response = await fetch(`${API_URL}/api/ai/parse-dictation`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-20250514",
-        max_tokens: 1000,
-        messages: [{
-          role: "user",
-          content: `You are a medical referral letter assistant. Extract structured information from this dictated medical letter and return ONLY a JSON object with these fields (omit any field not mentioned):
-
-SENDER (first-person speaker — the doctor dictating this letter):
-- senderFirstName: first name of the speaker if mentioned (e.g. "I am Dr Andrew" → "Andrew")
-- senderLastName: last name of the speaker if mentioned
-- senderSpeciality: speciality of the speaker if mentioned using first-person (e.g. "I am a cardiologist" → "Cardiologist")
-- senderClinicHint: if the speaker mentions their own clinic/hospital/address using first-person (e.g. "my Royal Adelaide address"), extract the key clinic/location name as a short string (e.g. "Royal Adelaide"). Omit if not mentioned.
-- senderSuburb: suburb of the sender's clinic if mentioned
-
-RECIPIENT (the doctor being referred to):
-- recipientSalutation (Dr, Mr, Mrs, Ms, Prof)
-- recipientFirstName
-- recipientLastName
-- recipientSpeciality
-- recipientClinicName
-- recipientSuburb
-
-PATIENT:
-- patientName (full name)
-- patientDOB (convert spoken to digits, e.g. "first of the first nineteen eighty three" → "01/01/1983")
-- patientPhone (convert spoken to numeric, e.g. "zero four three nine three zero nine one four zero" → "0439309140")
-
-LETTER BODY:
-- body (the main clinical referral content — everything that is not sender/recipient/patient identification info. Remove filler words like "uh", "um".)
-
-Dictated text: "${text}"
-
-Return ONLY valid JSON, no explanation.`
-        }]
-      })
+      credentials: "include",
+      body: JSON.stringify({ text }),
     })
     const result = await response.json()
-    const content = result.content?.[0]?.text || "{}"
-    try {
-      return JSON.parse(content.replace(/```json|```/g, "").trim())
-    } catch {
-      return { body: text }
-    }
+    if (result.success) return result.fields
+    return { body: text }
   }
 
   async function handleSaveClose() {

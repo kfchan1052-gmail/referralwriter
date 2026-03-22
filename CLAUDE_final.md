@@ -188,3 +188,14 @@ This repo has three API complexity options on separate git branches:
 - **AI Polish feature**: Button in control panel to polish letter body text via Claude API.
 - **Live search with debouncing**: Recipient search fires automatically as user types.
 - **Expanded search fields**: Practice address, AHPRA number, email added to recipient search dialog.
+
+## Recent Changes (as of 22/3/2026)
+
+### Dictation Refactor — Systematic Rebuild
+- **Global Dictation popup**: Pre-filled test sentence for development (Deepgram auto-start disabled)
+- **Backend parse-dictation route**: Added `POST /api/ai/parse-dictation` to handle Claude AI parsing server-side (fixes CORS issue with direct Anthropic API calls from browser)
+- **SenderSearchDialog**: New component (`components/sender-search-dialog.tsx`) — pre-filled from Claude's extracted sender keywords + logged-in user's session data
+- **RecipientSearchDialog**: Updated to accept `initialValues` prop for pre-filling from dictation
+- **Sequential dialog flow**: After Save & Close → Sender Match opens first → on select, Recipient Search opens automatically
+- **ParsedFields interface**: Expanded to include sender, recipient, patient, and body fields
+- **Peter Solder**: Added to database (prac_id: 891) with practice and contact_details records
