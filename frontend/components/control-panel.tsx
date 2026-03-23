@@ -180,6 +180,59 @@ export function ControlPanel({ onScreenshotSelectionChange }: { onScreenshotSele
       setIsPolishing(false)
     }
   }
+function handleResetAll() {
+  // Sender — clear everything including personal fields
+  updateField("senderSalutation", "")
+  updateField("senderFirstName", "")
+  updateField("senderLastName", "")
+  updateField("senderPostNominals", "")
+  updateField("senderSpeciality", "")
+  updateField("senderAhpraNumber", "")
+  updateField("senderClinicName", "")
+  updateField("senderAddressLine1", "")
+  updateField("senderAddressLine2", "")
+  updateField("senderPhone", "")
+  updateField("senderEmail", "")
+  updateField("senderProviderNumber", "")
+  // Recipient
+  updateField("recipientSalutation", "Dr")
+  updateField("recipientFirstName", "")
+  updateField("recipientLastName", "")
+  updateField("recipientSpeciality", "")
+  updateField("recipientClinicName", "")
+  updateField("recipientClinicAddressLine1", "")
+  updateField("recipientClinicAddressLine2", "")
+  updateField("recipientPhone", "")
+  updateField("recipientEmail", "")
+  // CC2
+  updateField("cc2FirstName", "")
+  updateField("cc2LastName", "")
+  updateField("cc2ClinicName", "")
+  updateField("cc2ClinicAddressLine1", "")
+  updateField("cc2ClinicAddressLine2", "")
+  updateField("cc2Phone", "")
+  updateField("cc2Email", "")
+  // Patient
+  updateField("patientName", "")
+  updateField("patientDOB", "")
+  updateField("patientAddressLine1", "")
+  updateField("patientAddressLine2", "")
+  updateField("patientPhone", "")
+  // Body & date
+  updateField("body", "")
+  updateField("date", "")
+  updateField("signatureImage", "")
+  setSignatureMode("image")
+  setPolishError("")
+}
+
+  function handleClearPatient() {
+    updateField("patientName", "")
+    updateField("patientDOB", "")
+    updateField("patientAddressLine1", "")
+    updateField("patientAddressLine2", "")
+    updateField("patientPhone", "")
+  }
 
   function handleClearBody() {
     updateField("body", "")
@@ -532,21 +585,37 @@ export function ControlPanel({ onScreenshotSelectionChange }: { onScreenshotSele
 
   return (
     <div id="control-panel" className="flex h-full flex-col border-r border-border bg-card">
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">Control Panel</h2>
-        <Button
-          variant={showDictationPopup ? "default" : "outline"}
-          size="sm"
-          onClick={() => setShowDictationPopup(true)}
-          className={`relative ${showDictationPopup ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}`}
-        >
-          {showDictationPopup && (
-            <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-red-500 animate-ping" />
-          )}
-          <Mic className="mr-1.5 h-3.5 w-3.5" />
-          {showDictationPopup ? "Dictating…" : "Global Dictate"}
-        </Button>
-      </div>
+
+
+<div className="flex items-center justify-between border-b border-border px-4 py-3">
+  <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">Control Panel</h2>
+  <div className="flex items-center gap-2">
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={handleResetAll}
+      className="h-7 px-2 text-muted-foreground hover:text-destructive"
+      title="Reset all fields"
+    >
+      <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+      <span className="text-xs">Reset All</span>
+    </Button>
+    <Button
+      variant={showDictationPopup ? "default" : "outline"}
+      size="sm"
+      onClick={() => setShowDictationPopup(true)}
+      className={`relative ${showDictationPopup ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}`}
+    >
+      {showDictationPopup && (
+        <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-red-500 animate-ping" />
+      )}
+      <Mic className="mr-1.5 h-3.5 w-3.5" />
+      {showDictationPopup ? "Dictating…" : "Global Dictate"}
+    </Button>
+  </div>
+</div>
+
+
 
       <ScrollArea className="flex-1">
         <div className="flex flex-col gap-6 p-4">
@@ -1040,18 +1109,38 @@ export function ControlPanel({ onScreenshotSelectionChange }: { onScreenshotSele
 
           {/* Patient Information */}
           <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Patient Information</Label>
-              <Button
-                variant={isDictatingPatient ? "default" : "ghost"}
-                size="sm"
-                onClick={startPatientDictation}
-                className={isDictatingPatient ? "h-6 px-2 bg-destructive text-destructive-foreground hover:bg-destructive/90" : "h-6 px-2"}
-              >
-                <Mic className="mr-1 h-3 w-3" />
-                <span className="text-xs">{isDictatingPatient ? "Stop" : "Dictate"}</span>
-              </Button>
-            </div>
+
+
+          <div className="mb-2 flex items-center justify-between">
+  <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Patient Information</Label>
+  <div className="flex gap-1">
+    <Button
+      variant={isDictatingPatient ? "default" : "ghost"}
+      size="sm"
+      onClick={startPatientDictation}
+      className={isDictatingPatient ? "h-6 px-2 bg-destructive text-destructive-foreground hover:bg-destructive/90" : "h-6 px-2"}
+    >
+      <Mic className="mr-1 h-3 w-3" />
+      <span className="text-xs">{isDictatingPatient ? "Stop" : "Dictate"}</span>
+    </Button>
+    <Button
+      variant="ghost"
+      size="sm"
+      className="h-6 px-2 text-muted-foreground hover:text-destructive"
+      onClick={handleClearPatient}
+      title="Clear patient info"
+    >
+      <Trash2 className="mr-1 h-3 w-3" />
+      <span className="text-xs">Clear</span>
+    </Button>
+  </div>
+</div>
+
+
+
+
+
+
             <div className="flex flex-col gap-2">
               <div>
                 <Label htmlFor="patientName" className="text-xs text-muted-foreground">Name</Label>
@@ -1283,6 +1372,12 @@ export function ControlPanel({ onScreenshotSelectionChange }: { onScreenshotSele
   lastName:   fields.recipientLastName   || "",
   speciality: fields.recipientSpeciality || "",
   suburb:     fields.recipientSuburb     || "",
+})
+console.log("Recipient search initial:", {
+  firstName:  fields.recipientFirstName,
+  lastName:   fields.recipientLastName,
+  speciality: fields.recipientSpeciality,
+  suburb:     fields.recipientSuburb,
 })
 
       // ── Patient ──

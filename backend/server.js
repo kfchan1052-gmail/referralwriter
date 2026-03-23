@@ -704,7 +704,11 @@ SENDER (first-person speaker):
 
 RECIPIENT:
 - recipientSalutation, recipientFirstName, recipientLastName
-- recipientSpeciality, recipientClinicName, recipientSuburb
+- recipientSpeciality
+- recipientClinicName (the name of the clinic or hospital, NOT a suburb or city name)
+- recipientSuburb (the suburb or city where the recipient works, e.g. if text says "works in Essendon" → "Essendon")
+Note: "works in [suburb]" or "based in [suburb]" should populate recipientSuburb, not recipientClinicName.
+
 
 PATIENT:
 - patientName, patientDOB (convert spoken to digits e.g. "first of the first nineteen eighty three" → "01/01/1983")
