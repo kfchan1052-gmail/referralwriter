@@ -750,6 +750,21 @@ const fields = {
   }
 })
 
+aiRouter.get("/sender-lookup", requireAuth, (req, res) => {
+  try {
+    const user = db.prepare("SELECT * FROM users WHERE user_id = ?").get(req.session.userId)
+    if (!user?.email) return res.json({ success: false, error: "No email on user account" })
+
+    const match = db.prepare("SELECT prac_id FROM contact_details WHERE practitioner_email = ?").get(user.email)
+    if (!match) return res.json({ success: false, error: "No practitioner match found" })
+
+    const practitioner = db.prepare("SELECT * FROM practitioner WHERE prac_id = ?").get(match.prac_id)
+    res.json({ success: true, practitioner })
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message })
+  }
+})
+
 // ==================== EMAIL ROUTE ====================
 
 const emailRouter = express.Router();

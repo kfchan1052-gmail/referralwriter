@@ -1386,15 +1386,32 @@ console.log("Recipient search initial:", {
       if (fields.patientPhone) updateField("patientPhone", fields.patientPhone)
       // ── Body ──
       if (fields.body) updateField("body", (data.body ? data.body + "\n\n" : "") + fields.body)
-      // ── Sender → open search dialog pre-filled ──
-      setSenderSearchInitial({
-        firstName:    fields.senderFirstName  || data.senderFirstName,
-        lastName:     fields.senderLastName   || data.senderLastName,
-        speciality:   fields.senderSpeciality || data.senderSpeciality,
-        practiceName: fields.senderClinicHint,
-        suburb:       fields.senderSuburb,
-      })
-      setSenderSearchOpen(true)
+      // ── Sender → email-based lookup, fall back to Claude extraction ──
+    console.log("Calling sender-lookup...")
+fetch("http://localhost:3003/api/ai/sender-lookup", { credentials: "include" })
+  .then(res => res.json())
+  .then(result => {
+    console.log("Sender lookup result:", JSON.stringify(result, null, 2))
+    const p = result.practitioner
+    setSenderSearchInitial({
+      firstName:    p?.first_name  || fields.senderFirstName  || data.senderFirstName,
+      lastName:     p?.last_name   || fields.senderLastName   || data.senderLastName,
+      speciality:   p?.speciality  || fields.senderSpeciality || data.senderSpeciality,
+     
+      suburb:       fields.senderSuburb,
+    })
+    setSenderSearchOpen(true)
+  })
+  .catch(() => {
+    setSenderSearchInitial({
+      firstName:    fields.senderFirstName  || data.senderFirstName,
+      lastName:     fields.senderLastName   || data.senderLastName,
+      speciality:   fields.senderSpeciality || data.senderSpeciality,
+
+      suburb:       fields.senderSuburb,
+    })
+   setSenderSearchOpen(true)   // 👈 add this
+  })
     }}
   />
 )}
@@ -1419,7 +1436,7 @@ console.log("Recipient search initial:", {
     updateField("senderAhpraNumber", result.ahpra_no        || "")
 
 
-// 👈 ADD THE LINE HERE, after the last updateField
+
     setTimeout(() => setRecipientSearchOpen(true), 150)
   }}
   />{/* Recipient Match Dialog — triggered by dictation */}
