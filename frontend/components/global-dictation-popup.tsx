@@ -8,12 +8,12 @@ const DEEPGRAM_API_KEY = "0a24be660662c358051b6a32a5a69742cf8d6b0b"
 const API_URL = "http://localhost:3003"
 
 // ─── Test sentence ────────────────────────────────────────────────────────────
-const TEST_DICTATION =
-  "I would like to send a letter at my Royal Adelaide address to Peter Solder, the cardiologist " +
-  "who works in Essendon. It is about the patient Jane Smith. Date of birth, first of the first " +
-  "nineteen eighty three, and her phone number is zero four three nine three zero nine one four zero. " +
-  "Please tell Peter that I have recently examined Jane and that her heart valve is functioning at " +
-  "fifty percent. Uh, please review Jane and take over care as you see fit."
+//const TEST_DICTATION =
+ // "I would like to send a letter at my Royal Adelaide address to Peter Solder, the cardiologist " +
+  //"who works in Essendon. It is about the patient Jane Smith. Date of birth, first of the first " +
+  //"nineteen eighty three, and her phone number is zero four three nine three zero nine one four zero. " +
+  //"Please tell Peter that I have recently examined Jane and that her heart valve is functioning at " +
+  //"fifty percent. Uh, please review Jane and take over care as you see fit."
 
 export interface ParsedFields {
   senderFirstName?: string
@@ -39,17 +39,17 @@ interface GlobalDictationPopupProps {
 }
 
 export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupProps) {
-  const [rawText, setRawText] = useState(TEST_DICTATION)
+  const [rawText, setRawText] = useState("")
   const [interimText, setInterimText] = useState("")
   const [isListening, setIsListening] = useState(false)
   const [isEditing, setIsEditing] = useState(false)
   const [isParsing, setIsParsing] = useState(false)
-  const [statusMsg, setStatusMsg] = useState("Test mode — pre-filled dictation text loaded")
+  const [statusMsg, setStatusMsg] = useState("Click the microphone to start dictating")
 
   const wsRef = useRef<WebSocket | null>(null)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
-  const confirmedTextRef = useRef(TEST_DICTATION)
+  const confirmedTextRef = useRef("")
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
@@ -61,10 +61,10 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
   // NOTE: Deepgram auto-start disabled for testing.
   // Uncomment to re-enable live dictation:
   //
-  // useEffect(() => {
-  //   startListening()
-  //   return () => stopListening()
-  // }, [])
+  useEffect(() => {
+     startListening()
+     return () => stopListening()
+   }, [])
 
   async function startListening() {
     try {

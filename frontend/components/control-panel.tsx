@@ -610,7 +610,7 @@ function handleResetAll() {
         <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-red-500 animate-ping" />
       )}
       <Mic className="mr-1.5 h-3.5 w-3.5" />
-      {showDictationPopup ? "Dictating…" : "Global Dictate"}
+      {showDictationPopup ? "Dictating…" : "Dictate"}
     </Button>
   </div>
 </div>
