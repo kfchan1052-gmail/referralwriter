@@ -22,10 +22,11 @@ import {
   Plus,
   X,
   ImagePlus,
-  LogIn,
   Sparkles,
   Trash2,
   Loader2,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react"
 import { SignaturePad } from "@/components/signature-pad"
 import { ScreenshotPanel } from "@/components/screenshot-panel"
@@ -33,7 +34,7 @@ import { ScreenshotPanel } from "@/components/screenshot-panel"
 import { GlobalDictationPopup, type ParsedFields } from "@/components/global-dictation-popup"
 import { SenderSearchDialog, type SenderSearchInitial } from "@/components/sender-search-dialog"
 
-import { useRef, useState } from "react"
+import { useRef, useState, useEffect } from "react"
 import { SpeechRecognition, SpeechRecognitionEvent } from "types/speech-recognition" // Assuming SpeechRecognition and SpeechRecognitionEvent are declared in a types file
 import { SenderConfirmDialog, type SenderCandidate } from "@/components/sender-confirm-dialog"
 const SAVED_SENDERS = [
@@ -147,6 +148,19 @@ export function ControlPanel({ onScreenshotSelectionChange }: { onScreenshotSele
   const [polishError, setPolishError] = useState("")
   const [interimText, setInterimText] = useState("")
   const [dictationEngine, setDictationEngine] = useState<"deepgram" | "webkit">("deepgram")
+
+  // ── Collapsible section states (all collapsed on load) ──────────────────
+  const [openSender, setOpenSender]           = useState(false)
+  const [openPresets, setOpenPresets]         = useState(false)
+  const [openHeader, setOpenHeader]           = useState(false)
+  const [openDate, setOpenDate]               = useState(false)
+  const [openRecipient, setOpenRecipient]     = useState(false)
+  const [openCC2, setOpenCC2]                 = useState(false)
+  const [openPatient, setOpenPatient]         = useState(false)
+  const [openBody, setOpenBody]               = useState(false)
+  const [openSignature, setOpenSignature]     = useState(false)
+  const [openFooter, setOpenFooter]           = useState(false)
+  const [openScreenshots, setOpenScreenshots] = useState(false)
   const confirmedBodyRef = useRef<string>("")
   const recognitionRef = useRef<SpeechRecognition | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
@@ -621,25 +635,17 @@ function handleResetAll() {
         <div className="flex flex-col gap-6 p-4">
           {/* User / Sender Information */}
           <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">User / Sender Information</Label>
-              <div className="flex gap-1">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 px-2"
-                  onClick={() => setIsEditingUserInfo(!isEditingUserInfo)}
-                >
+            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenSender(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">User / Sender Information</Label>
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => { e.stopPropagation(); setIsEditingUserInfo(!isEditingUserInfo) }}>
                   <Pencil className="mr-1 h-3 w-3" />
                   <span className="text-xs">{isEditingUserInfo ? "Done" : "Edit Info"}</span>
                 </Button>
-                <Button variant="ghost" size="sm" className="h-6 px-2">
-                  <LogIn className="mr-1 h-3 w-3" />
-                  <span className="text-xs">Login</span>
-                </Button>
+                {openSender ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
               </div>
-            </div>
-            <div className="flex flex-col gap-2">
+            </button>
+            {openSender && <div className="flex flex-col gap-2 mt-2">
               <div>
                 <Label className="text-xs text-muted-foreground">Salutation</Label>
                 {isEditingUserInfo ? (
@@ -721,20 +727,24 @@ function handleResetAll() {
                 />
               </div>
             </div>
+            }
           </section>
 
           <Separator />
 
           {/* Sender Presets */}
           <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Sender Presets</Label>
-              <Button variant="ghost" size="sm" className="h-6 px-2">
-                <Pencil className="mr-1 h-3 w-3" />
-                <span className="text-xs">Add/Edit</span>
-              </Button>
-            </div>
-            <div className="flex flex-col gap-2">
+            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenPresets(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Sender Presets</Label>
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => e.stopPropagation()}>
+                  <Pencil className="mr-1 h-3 w-3" />
+                  <span className="text-xs">Add/Edit</span>
+                </Button>
+                {openPresets ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
+              </div>
+            </button>
+            {openPresets && <div className="flex flex-col gap-2 mt-2">
               <div>
                 <Label className="text-xs text-muted-foreground">Select Sender Preset</Label>
                 <Select defaultValue="chan-adelaide-tooth" onValueChange={selectSender}>
@@ -805,71 +815,75 @@ function handleResetAll() {
                 />
               </div>
             </div>
+            }
           </section>
 
           <Separator />
 
           {/* Header Style */}
           <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Header Style</Label>
-              <Button variant="ghost" size="sm" className="h-6 px-2">
-                <Plus className="mr-1 h-3 w-3" />
-                <span className="text-xs">Add/Edit</span>
-              </Button>
-            </div>
-            <Select
-              value={data.headerStyle}
-              onValueChange={(val) => updateField("headerStyle", val)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select header style" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="classic">Classic</SelectItem>
-                <SelectItem value="modern">Modern</SelectItem>
-                <SelectItem value="minimal">Minimal</SelectItem>
-              </SelectContent>
-            </Select>
+            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenHeader(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Header Style</Label>
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => e.stopPropagation()}>
+                  <Plus className="mr-1 h-3 w-3" />
+                  <span className="text-xs">Add/Edit</span>
+                </Button>
+                {openHeader ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
+              </div>
+            </button>
+            {openHeader && (
+              <Select value={data.headerStyle} onValueChange={(val) => updateField("headerStyle", val)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select header style" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="classic">Classic</SelectItem>
+                  <SelectItem value="modern">Modern</SelectItem>
+                  <SelectItem value="minimal">Minimal</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
           </section>
 
           <Separator />
 
           {/* Date */}
           <section>
-            <Label className="mb-2 block text-xs font-medium text-muted-foreground uppercase tracking-wider">Date</Label>
-            <Input
-              type="date"
-              value={data.date.includes("-") ? data.date : ""}
-              onChange={(e) => {
-                const d = new Date(e.target.value)
-                updateField(
-                  "date",
-                  d.toLocaleDateString("en-AU", {
-                    day: "numeric",
-                    month: "long",
-                    year: "numeric",
-                  })
-                )
-              }}
-            />
-            <p className="mt-1 text-xs text-muted-foreground">
-              Formatted: {data.date}
-            </p>
+            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenDate(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Date</Label>
+              {openDate ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
+            </button>
+            {openDate && (
+              <>
+                <Input
+                  type="date"
+                  value={data.date.includes("-") ? data.date : ""}
+                  onChange={(e) => {
+                    const d = new Date(e.target.value)
+                    updateField("date", d.toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" }))
+                  }}
+                />
+                <p className="mt-1 text-xs text-muted-foreground">Formatted: {data.date}</p>
+              </>
+            )}
           </section>
 
           <Separator />
 
           {/* Recipient Information */}
           <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Recipient Information</Label>
-              <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => setIsSearchOpen(true)}>
-                <Search className="mr-1 h-3 w-3" />
-                <span className="text-xs">Search</span>
-              </Button>
-            </div>
-            <div className="flex flex-col gap-2">
+            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenRecipient(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Recipient Information</Label>
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => { e.stopPropagation(); setIsSearchOpen(true) }}>
+                  <Search className="mr-1 h-3 w-3" />
+                  <span className="text-xs">Search</span>
+                </Button>
+                {openRecipient ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
+              </div>
+            </button>
+            {openRecipient && <div className="flex flex-col gap-2 mt-2">
               <div>
                 <Label className="text-xs text-muted-foreground">Select Recipient</Label>
                 <Select onValueChange={selectRecipient}>
@@ -979,20 +993,24 @@ function handleResetAll() {
                 />
               </div>
             </div>
+            }
           </section>
 
           <Separator />
 
           {/* CC 2nd Recipient */}
           <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">CC 2nd Recipient</Label>
-              <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => setIsCC2SearchOpen(true)}>
-                <Search className="mr-1 h-3 w-3" />
-                <span className="text-xs">Search</span>
-              </Button>
-            </div>
-            <div className="flex flex-col gap-2">
+            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenCC2(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">CC 2nd Recipient</Label>
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => { e.stopPropagation(); setIsCC2SearchOpen(true) }}>
+                  <Search className="mr-1 h-3 w-3" />
+                  <span className="text-xs">Search</span>
+                </Button>
+                {openCC2 ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
+              </div>
+            </button>
+            {openCC2 && <div className="flex flex-col gap-2 mt-2">
               <div>
                 <Label className="text-xs text-muted-foreground">Select Recipient</Label>
                 <Select onValueChange={selectCC2Recipient}>
@@ -1103,45 +1121,37 @@ function handleResetAll() {
                 />
               </div>
             </div>
+            }
           </section>
 
           <Separator />
 
           {/* Patient Information */}
           <section>
-
-
-          <div className="mb-2 flex items-center justify-between">
-  <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Patient Information</Label>
-  <div className="flex gap-1">
-    <Button
-      variant={isDictatingPatient ? "default" : "ghost"}
-      size="sm"
-      onClick={startPatientDictation}
-      className={isDictatingPatient ? "h-6 px-2 bg-destructive text-destructive-foreground hover:bg-destructive/90" : "h-6 px-2"}
-    >
-      <Mic className="mr-1 h-3 w-3" />
-      <span className="text-xs">{isDictatingPatient ? "Stop" : "Dictate"}</span>
-    </Button>
-    <Button
-      variant="ghost"
-      size="sm"
-      className="h-6 px-2 text-muted-foreground hover:text-destructive"
-      onClick={handleClearPatient}
-      title="Clear patient info"
-    >
-      <Trash2 className="mr-1 h-3 w-3" />
-      <span className="text-xs">Clear</span>
-    </Button>
-  </div>
-</div>
+            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenPatient(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Patient Information</Label>
+              <div className="flex items-center gap-1">
+                <Button variant={isDictatingPatient ? "default" : "ghost"} size="sm"
+                  className={isDictatingPatient ? "h-6 px-2 bg-destructive text-destructive-foreground hover:bg-destructive/90" : "h-6 px-2"}
+                  onClick={e => { e.stopPropagation(); startPatientDictation() }}>
+                  <Mic className="mr-1 h-3 w-3" />
+                  <span className="text-xs">{isDictatingPatient ? "Stop" : "Dictate"}</span>
+                </Button>
+                <Button variant="ghost" size="sm" className="h-6 px-2 text-muted-foreground hover:text-destructive"
+                  onClick={e => { e.stopPropagation(); handleClearPatient() }} title="Clear patient info">
+                  <Trash2 className="mr-1 h-3 w-3" />
+                  <span className="text-xs">Clear</span>
+                </Button>
+                {openPatient ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
+              </div>
+            </button>
 
 
 
 
 
 
-            <div className="flex flex-col gap-2">
+            {openPatient && <div className="flex flex-col gap-2 mt-2">
               <div>
                 <Label htmlFor="patientName" className="text-xs text-muted-foreground">Name</Label>
                 <Input
@@ -1188,72 +1198,62 @@ function handleResetAll() {
                 />
               </div>
             </div>
+            }
           </section>
 
           <Separator />
 
           {/* Body */}
           <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Body</Label>
-              <div className="flex gap-1">
-                <Button
-                  variant={isDictatingBody ? "default" : "ghost"}
-                  size="sm"
+            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenBody(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Body</Label>
+              <div className="flex items-center gap-1">
+                <Button variant={isDictatingBody ? "default" : "ghost"} size="sm"
                   className={`h-6 px-2 ${isDictatingBody ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}`}
-                  onClick={startBodyDictation}
-                >
+                  onClick={e => { e.stopPropagation(); startBodyDictation() }}>
                   <Mic className="mr-1 h-3 w-3" />
                   <span className="text-xs">{isDictatingBody ? "Stop" : "Dictate"}</span>
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 px-2 text-muted-foreground hover:text-destructive"
-                  onClick={handleClearBody}
-                  title="Clear body text"
-                >
+                <Button variant="ghost" size="sm" className="h-6 px-2 text-muted-foreground hover:text-destructive"
+                  onClick={e => { e.stopPropagation(); handleClearBody() }} title="Clear body text">
                   <Trash2 className="mr-1 h-3 w-3" />
                   <span className="text-xs">Clear</span>
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 px-2 text-primary"
-                  onClick={handlePolishBody}
-                  disabled={isPolishing || !data.body.trim()}
-                  title="Polish with AI"
-                >
-                  {isPolishing ? (
-                    <><Loader2 className="mr-1 h-3 w-3 animate-spin" /><span className="text-xs">Polishing...</span></>
-                  ) : (
-                    <><Sparkles className="mr-1 h-3 w-3" /><span className="text-xs">Polish</span></>
-                  )}
+                <Button variant="ghost" size="sm" className="h-6 px-2 text-primary"
+                  onClick={e => { e.stopPropagation(); handlePolishBody() }}
+                  disabled={isPolishing || !data.body.trim()} title="Polish with AI">
+                  {isPolishing
+                    ? <><Loader2 className="mr-1 h-3 w-3 animate-spin" /><span className="text-xs">Polishing...</span></>
+                    : <><Sparkles className="mr-1 h-3 w-3" /><span className="text-xs">Polish</span></>}
                 </Button>
+                {openBody ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
               </div>
-            </div>
-            <div className="relative">
-              <Textarea
-                value={data.body}
-                onChange={(e) => updateField("body", e.target.value)}
-                placeholder="Enter the letter body text here, or use dictation..."
-                rows={6}
-                className={isDictatingBody ? "border-destructive" : ""}
-              />
-              {isDictatingBody && interimText && (
-                <div className="absolute bottom-2 left-2 right-2 text-xs text-muted-foreground italic bg-background/80 px-1 rounded pointer-events-none">
-                  {interimText}
+            </button>
+                  size="sm"
+            {openBody && (
+              <>
+                <div className="relative mt-2">
+                  <Textarea
+                    value={data.body}
+                    onChange={(e) => updateField("body", e.target.value)}
+                    placeholder="Enter the letter body text here, or use dictation..."
+                    rows={6}
+                    className={isDictatingBody ? "border-destructive" : ""}
+                  />
+                  {isDictatingBody && interimText && (
+                    <div className="absolute bottom-2 left-2 right-2 text-xs text-muted-foreground italic bg-background/80 px-1 rounded pointer-events-none">
+                      {interimText}
+                    </div>
+                  )}
+                  {isDictatingBody && (
+                    <div className="absolute top-2 right-2 flex items-center gap-1">
+                      <span className="h-2 w-2 rounded-full bg-destructive animate-pulse" />
+                      <span className="text-[10px] text-destructive">Listening...</span>
+                    </div>
+                  )}
                 </div>
-              )}
-              {isDictatingBody && (
-                <div className="absolute top-2 right-2 flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-destructive animate-pulse" />
-                  <span className="text-[10px] text-destructive">Listening...</span>
-                </div>
-              )}
-            </div>
-            {polishError && (
-              <p className="mt-1 text-xs text-destructive">{polishError}</p>
+                {polishError && <p className="mt-1 text-xs text-destructive">{polishError}</p>}
+              </>
             )}
           </section>
 
@@ -1261,91 +1261,79 @@ function handleResetAll() {
 
           {/* Signature */}
           <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Signature</Label>
-              <div className="flex gap-1">
-                <Button
-                  variant={signatureMode === "image" ? "default" : "ghost"}
-                  size="sm"
-                  className="h-6 px-2"
-                  onClick={() => {
-                    setSignatureMode("image")
-                    updateField("signatureImage", "http://localhost:3003/public/images/signature.jpg")
-                  }}
-                >
+            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenSignature(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Signature</Label>
+              <div className="flex items-center gap-1">
+                <Button variant={signatureMode === "image" ? "default" : "ghost"} size="sm" className="h-6 px-2"
+                  onClick={e => { e.stopPropagation(); setSignatureMode("image"); updateField("signatureImage", "http://localhost:3003/public/images/signature.jpg") }}>
                   <ImagePlus className="mr-1 h-3 w-3" />
                   <span className="text-xs">Use Saved</span>
                 </Button>
-                <Button
-                  variant={signatureMode === "draw" ? "default" : "ghost"}
-                  size="sm"
-                  className="h-6 px-2"
-                  onClick={() => {
-                    setSignatureMode("draw")
-                    updateField("signatureImage", "")
-                  }}
-                >
+                <Button variant={signatureMode === "draw" ? "default" : "ghost"} size="sm" className="h-6 px-2"
+                  onClick={e => { e.stopPropagation(); setSignatureMode("draw"); updateField("signatureImage", "") }}>
                   <Pencil className="mr-1 h-3 w-3" />
                   <span className="text-xs">Draw</span>
                 </Button>
+                {openSignature ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
               </div>
-            </div>
-            {signatureMode === "image" ? (
-              <div className="rounded-md border border-border bg-background p-2 flex items-center justify-center" style={{ height: "80px" }}>
-                <img
-                  src="http://localhost:3003/public/images/signature.jpg"
-                  alt="Saved signature"
-                  style={{ maxHeight: "70px", maxWidth: "100%", objectFit: "contain" }}
-                />
-              </div>
-            ) : (
-              <SignaturePad
-                value={data.signatureImage}
-                onChange={(dataUrl) => updateField("signatureImage", dataUrl)}
-              />
+            </button>
+            {openSignature && (
+              <>
+                {signatureMode === "image" ? (
+                  <div className="rounded-md border border-border bg-background p-2 flex items-center justify-center mt-2" style={{ height: "80px" }}>
+                    <img src="http://localhost:3003/public/images/signature.jpg" alt="Saved signature"
+                      style={{ maxHeight: "70px", maxWidth: "100%", objectFit: "contain" }} />
+                  </div>
+                ) : (
+                  <SignaturePad value={data.signatureImage} onChange={(dataUrl) => updateField("signatureImage", dataUrl)} />
+                )}
+                <div className="mt-1 flex justify-start">
+                  <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => updateField("signatureImage", "")}>
+                    <span className="text-xs">Clear Signature</span>
+                  </Button>
+                </div>
+              </>
             )}
-            <div className="mt-1 flex justify-start">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-6 px-2"
-                onClick={() => updateField("signatureImage", "")}
-              >
-                <span className="text-xs">Clear Signature</span>
-              </Button>
-            </div>
           </section>
 
           <Separator />
 
           {/* Footer Style */}
           <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Footer Style</Label>
-              <Button variant="ghost" size="sm" className="h-6 px-2">
-                <Pencil className="mr-1 h-3 w-3" />
-                <span className="text-xs">Add/Edit</span>
-              </Button>
-            </div>
-            <Select
-              value={data.footerStyle}
-              onValueChange={(val) => updateField("footerStyle", val)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select footer style" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="standard">Standard</SelectItem>
-                <SelectItem value="compact">Compact</SelectItem>
-                <SelectItem value="detailed">Detailed</SelectItem>
-              </SelectContent>
-            </Select>
+            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenFooter(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Footer Style</Label>
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => e.stopPropagation()}>
+                  <Pencil className="mr-1 h-3 w-3" />
+                  <span className="text-xs">Add/Edit</span>
+                </Button>
+                {openFooter ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
+              </div>
+            </button>
+            {openFooter && (
+              <Select value={data.footerStyle} onValueChange={(val) => updateField("footerStyle", val)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select footer style" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="standard">Standard</SelectItem>
+                  <SelectItem value="compact">Compact</SelectItem>
+                  <SelectItem value="detailed">Detailed</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
           </section>
 
           <Separator />
 
           {/* Screenshots */}
-          <ScreenshotPanel onSelectionChange={handleScreenshotSelectionChange} />
+          <section>
+            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenScreenshots(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Screenshots</Label>
+              {openScreenshots ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
+            </button>
+            {openScreenshots && <ScreenshotPanel onSelectionChange={handleScreenshotSelectionChange} />}
+          </section>
 
         </div>
       </ScrollArea>

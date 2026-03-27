@@ -107,9 +107,9 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
     if (recipientName) {
       const greetSal = data.recipientSalutation ? `${data.recipientSalutation} ` : ""
       allLines.push(`Dear ${greetSal}${recipientName},`)
-    } else {
-      allLines.push("Dear Doctor,")
-    }
+    } else if (data.body || data.patientName || senderFullName) {
+  allLines.push("Dear Doctor,")
+}
     allLines.push("")
 
     // Body - word wrap
@@ -137,7 +137,12 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
     allLines.push("")
 
     // Signature
-    allLines.push("Yours Sincerely,")
+
+  if (data.body || data.patientName || senderFullName) {
+  allLines.push("Yours Sincerely,")
+}
+
+
     allLines.push("")
     if (data.signatureImage) {
       allLines.push("SIGIMG:")

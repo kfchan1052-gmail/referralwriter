@@ -58,7 +58,7 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
   const letterDraftRef = useRef<LetterDraftPanelRef>(null)
   const [showAdmin, setShowAdmin] = useState(false)
   const [controlPanelOpen, setControlPanelOpen] = useState(true)
-  const [emailPanelOpen, setEmailPanelOpen] = useState(true)
+  const [emailPanelOpen, setEmailPanelOpen] = useState(false)
   const [selectedScreenshots, setSelectedScreenshots] = useState<ScreenshotFile[]>([])
 
   const handleScreenshotSelectionChange = useCallback((files: ScreenshotFile[]) => {
