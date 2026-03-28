@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AlertCircle, CheckCircle, Loader2, Plus, Pencil, Trash2, X, Users } from "lucide-react"
 import type { User } from "@/components/login-page"
 
-const API_URL = "http://localhost:3003"
+import { API_URL } from "@/lib/config"
 
 interface AdminPanelProps {
   currentUser: User

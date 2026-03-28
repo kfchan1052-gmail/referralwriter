@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button"
 import { LogOut, Users, Loader2, ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from "lucide-react"
 import { ScreenshotFile } from "@/components/screenshot-panel"
 
-const API_URL = "http://localhost:3003"
+import { API_URL } from "@/lib/config"
 
 export default function Home() {
   const [user, setUser] = useState<User | null>(null)
@@ -58,7 +58,7 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
   const letterDraftRef = useRef<LetterDraftPanelRef>(null)
   const [showAdmin, setShowAdmin] = useState(false)
   const [controlPanelOpen, setControlPanelOpen] = useState(true)
-  const [emailPanelOpen, setEmailPanelOpen] = useState(false)
+  const [emailPanelOpen, setEmailPanelOpen] = useState(true)
   const [selectedScreenshots, setSelectedScreenshots] = useState<ScreenshotFile[]>([])
 
   const handleScreenshotSelectionChange = useCallback((files: ScreenshotFile[]) => {

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Mail, Paperclip, X, Send, CheckCircle, AlertCircle, Loader2 } from "lucide-react"
-import { ScreenshotFile } from "@/components/screenshot-panel"
+import { API_URL } from "@/lib/config"
 
 export function EmailLetterPanel({ screenshotAttachments = [] }: { screenshotAttachments?: ScreenshotFile[] }) {
   const { data } = useLetterData()
@@ -62,7 +62,7 @@ export function EmailLetterPanel({ screenshotAttachments = [] }: { screenshotAtt
       const screenshotAttachmentData = screenshotAttachments
         .filter(f => f.dataUrl)
         .map(f => ({ filename: f.name, content: f.dataUrl!.split(",")[1], encoding: "base64", contentType: f.mimeType || "image/png" }))
-      const response = await fetch("http://localhost:3003/api/email/send", {
+      const response = await fetch(`${API_URL}/api/email/send`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

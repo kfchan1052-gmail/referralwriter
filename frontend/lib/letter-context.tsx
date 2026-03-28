@@ -97,7 +97,7 @@ const defaultData: LetterData = {
     year: "numeric",
   }),
   body: "",
-  signatureImage: "http://localhost:3003/public/images/signature.jpg",
+  signatureImage: `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3003"}/public/images/signature.jpg`,
   footerStyle: "standard",
   headerStyle: "classic",
 }
