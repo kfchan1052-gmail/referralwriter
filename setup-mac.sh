@@ -157,5 +157,5 @@ read -p "Start the app now? [y/N]: " START_NOW
 if [[ "$START_NOW" =~ ^[Yy]$ ]]; then
   echo -e "${CYAN}Starting ReferralWriter AI...${NC}"
   cd "$SCRIPT_DIR"
-  ./start.sh
+  ./start-mac.sh
 fi
