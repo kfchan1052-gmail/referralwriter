@@ -295,3 +295,10 @@ This repo has several branches:
 - AI Polish feature
 - Live search with debouncing
 - Expanded search fields
+
+## Recent Changes (as of 28/3/2026)
+
+- **Collapsible control panel sections**: All sections (Sender, Presets, Header Style, Date, Recipient, CC2, Patient, Body, Signature, Footer, Screenshots) now collapse/expand via chevron button. All collapsed by default on load.
+- **Email panel**: Collapsed by default on app load so letter preview occupies full middle area.
+- **Blank letter on Reset All**: "Dear Doctor," and "Yours Sincerely," now only render when letter has content — preview is fully blank after reset.
+- **Login button removed**: Redundant Login button removed from User/Sender Information section header.
