@@ -21,7 +21,7 @@ const app = express();
 const PORT = 3003;
 
 // Middleware
-app.use(cors({ origin: ["http://localhost:3000", "http://localhost:3001", "http://localhost:3002"], credentials: true }));
+app.use(cors({ origin: ["http://localhost:3000", "http://localhost:3001", "http://localhost:3002", "https://referralwriter-api-production.up.railway.app"], credentials: true }));
 app.use(express.json());
 app.use('/public', express.static(path.join(__dirname, 'public')));
 app.use(session({
