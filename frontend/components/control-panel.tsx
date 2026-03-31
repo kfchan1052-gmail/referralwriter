@@ -176,7 +176,7 @@ export function ControlPanel({ onScreenshotSelectionChange }: { onScreenshotSele
     setIsPolishing(true)
     setPolishError("")
     try {
-      const res = await fetch("http://localhost:3003/api/ai/polish", {
+      const res = await fetch(`${API_URL}/api/ai/polish`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -1265,7 +1265,7 @@ function handleResetAll() {
               <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Signature</Label>
               <div className="flex items-center gap-1">
                 <Button variant={signatureMode === "image" ? "default" : "ghost"} size="sm" className="h-6 px-2"
-                  onClick={e => { e.stopPropagation(); setSignatureMode("image"); updateField("signatureImage", "http://localhost:3003/public/images/signature.jpg") }}>
+                  onClick={e => { e.stopPropagation(); setSignatureMode("image"); updateField("signatureImage", `${API_URL}/public/images/signature.jpg`) }}>
                   <ImagePlus className="mr-1 h-3 w-3" />
                   <span className="text-xs">Use Saved</span>
                 </Button>
@@ -1281,7 +1281,7 @@ function handleResetAll() {
               <>
                 {signatureMode === "image" ? (
                   <div className="rounded-md border border-border bg-background p-2 flex items-center justify-center mt-2" style={{ height: "80px" }}>
-                    <img src="http://localhost:3003/public/images/signature.jpg" alt="Saved signature"
+                    <img src=`${API_URL}/public/images/signature.jpg` alt="Saved signature"
                       style={{ maxHeight: "70px", maxWidth: "100%", objectFit: "contain" }} />
                   </div>
                 ) : (
@@ -1376,7 +1376,7 @@ console.log("Recipient search initial:", {
       if (fields.body) updateField("body", (data.body ? data.body + "\n\n" : "") + fields.body)
       // ── Sender → email-based lookup, fall back to Claude extraction ──
     console.log("Calling sender-lookup...")
-fetch("http://localhost:3003/api/ai/sender-lookup", { credentials: "include" })
+fetch(`${API_URL}/api/ai/sender-lookup`, { credentials: "include" })
   .then(res => res.json())
   .then(result => {
     console.log("Sender lookup result:", JSON.stringify(result, null, 2))
