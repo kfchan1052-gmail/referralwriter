@@ -33,6 +33,7 @@ import { ScreenshotPanel } from "@/components/screenshot-panel"
 
 import { GlobalDictationPopup, type ParsedFields } from "@/components/global-dictation-popup"
 import { SenderSearchDialog, type SenderSearchInitial } from "@/components/sender-search-dialog"
+import { API_URL } from "@/lib/config"
 
 import { useRef, useState, useEffect } from "react"
 import { SpeechRecognition, SpeechRecognitionEvent } from "types/speech-recognition" // Assuming SpeechRecognition and SpeechRecognitionEvent are declared in a types file
@@ -1281,7 +1282,7 @@ function handleResetAll() {
               <>
                 {signatureMode === "image" ? (
                   <div className="rounded-md border border-border bg-background p-2 flex items-center justify-center mt-2" style={{ height: "80px" }}>
-                    <img src=`${API_URL}/public/images/signature.jpg` alt="Saved signature"
+                    <img src={`${API_URL}/public/images/signature.jpg`} alt="Saved signature"
                       style={{ maxHeight: "70px", maxWidth: "100%", objectFit: "contain" }} />
                   </div>
                 ) : (
