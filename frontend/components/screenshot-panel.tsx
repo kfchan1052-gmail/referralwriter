@@ -6,8 +6,8 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Camera, Upload, Trash2, FolderOpen, RefreshCw, CheckSquare, Square } from "lucide-react"
 
-const API_URL = "http://localhost:3003"
-const WS_URL = "ws://localhost:3003/ws/screenshots"
+import { API_URL } from "@/lib/config"
+const WS_URL = `${API_URL.replace("https://", "wss://").replace("http://", "ws://")}/ws/screenshots`
 
 export interface ScreenshotFile {
   name: string

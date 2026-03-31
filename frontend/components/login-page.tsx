@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { AlertCircle, Loader2, LogIn } from "lucide-react"
 
-const API_URL = "http://localhost:3003"
+import { API_URL } from "@/lib/config"
 
 interface LoginPageProps {
   onLogin: (user: User) => void

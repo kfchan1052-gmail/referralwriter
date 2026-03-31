@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 
-const API_URL = "http://localhost:3003"
+import { API_URL } from "@/lib/config"
 const DEBOUNCE_MS = 350
 
 interface SearchResult {
