@@ -534,6 +534,14 @@ function initUsersTable() {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `).run("USR001", "admin", hash, "Admin", "Admin", "User", "", "ReferralWriter");
     console.log("✅ Default admin created: username=admin, password=admin123");
+
+
+  }// Seed Andrew Chan
+  const andrew = db.prepare("SELECT COUNT(*) as c FROM users WHERE username = ?").get("adelaidetoothremovals@gmail.comaa").c;
+  if (andrew === 0) {
+    db.prepare(`INSERT INTO users (account_no, username, password_hash, role, first_name, last_name, salutation, post_nominals, speciality, clinic_name, address_line1, address_line2, phone, email, provider_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run("USR004", "adelaidetoothremovals@gmail.comaa", "$2b$10$UWJlULGS3HkcSh3Edrk2R.if2huOSGTt1t23ZXumgBs2cY3WO4oRK", "Doctor", "Andrew", "Chan", "Dr", "BDS MD FRACDS", "Dentist / Medical Doctor", "Adelaide Tooth Removals & Dental Implants", "480 Specialist Centre", "480 North East Rd, Windsor Gardens, SA 5082", "(08) 8164 5546", "adelaidetoothremovals@gmail.comaa", "419780XK");
+    console.log("✅ Andrew Chan seeded");
   }
 }
 initUsersTable();
