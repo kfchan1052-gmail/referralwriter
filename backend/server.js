@@ -854,7 +854,6 @@ app.use((err, req, res, next) => {
     message: err.message 
   });
 });
-});
 
 // 404 handler
 app.use((req, res) => {
