@@ -854,18 +854,6 @@ app.use((err, req, res, next) => {
     message: err.message 
   });
 });
-
-// TEMPORARY: Database upload endpoint - remove after use
-app.post("/api/admin/upload-db", upload.single("db"), (req, res) => {
-  try {
-    db.close();
-    fs.copyFileSync(req.file.path, DB_FILE);
-    fs.unlinkSync(req.file.path);
-    res.json({ success: true, message: "Database replaced." });
-    setTimeout(() => process.exit(0), 500);
-  } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
-  }
 });
 
 // 404 handler
