@@ -9,6 +9,9 @@
 const express = require("express");
 const cors = require("cors");
 const Database = require("better-sqlite3");
+const fs = require("fs");
+const multer = require("multer");
+const upload = multer({ dest: "/tmp/" });
 const path = require("path");
 const nodemailer = require("nodemailer");
 const Anthropic = require("@anthropic-ai/sdk");
@@ -882,4 +885,16 @@ server.listen(PORT, () => {
 process.on('uncaughtException', (err) => console.error('UNCAUGHT:', err));
 process.on('unhandledRejection', (err) => console.error('UNHANDLED:', err));
 
+// TEMPORARY: Database upload endpoint - remove after use
+app.post("/api/admin/upload-db", upload.single("db"), (req, res) => {
+  try {
+    db.close();
+    fs.copyFileSync(req.file.path, DB_FILE);
+    fs.unlinkSync(req.file.path);
+    res.json({ success: true, message: "Database replaced." });
+    setTimeout(() => process.exit(0), 500);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
 module.exports = app;
