@@ -696,7 +696,7 @@ ${body}`
     res.status(500).json({ success: false, error: error.message });
   }
 });
-aiRouter.post("/parse-dictation", requireAuth, async (req, res) => {
+aiRouter.post("/parse-dictation", async (req, res) => {
   try {
     const { text } = req.body
     if (!text?.trim()) return res.status(400).json({ success: false, error: "No text provided." })
