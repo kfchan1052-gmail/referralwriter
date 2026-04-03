@@ -12,8 +12,11 @@ export interface ParsedFields {
   recipientFirstName?: string
   recipientLastName?: string
   recipientClinicName?: string
+  recipientSuburb?: string
+  recipientSpecialty?: string
   patientName?: string
   patientDOB?: string
+  patientPhone?: string
   body?: string
 }
 
@@ -125,36 +128,15 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
   }
 
   async function parseWithClaude(text: string): Promise<ParsedFields> {
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
+    const response = await fetch(`${API_URL}/api/ai/parse-dictation`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-20250514",
-        max_tokens: 1000,
-        messages: [{
-          role: "user",
-          content: `You are a medical referral letter assistant. Extract structured information from this dictated text and return ONLY a JSON object with these fields (omit any field not mentioned):
-- recipientSalutation (Dr, Mr, Mrs, Ms, Prof)
-- recipientFirstName
-- recipientLastName
-- recipientClinicName
-- patientName (full name)
-- patientDOB (date of birth, any format found)
-- body (the main clinical/referral content, everything that is not patient or recipient info)
-
-Dictated text: "${text}"
-
-Return ONLY valid JSON, no explanation.`
-        }]
-      })
+      credentials: "include",
+      body: JSON.stringify({ text }),
     })
+    if (!response.ok) throw new Error("Backend parse failed")
     const result = await response.json()
-    const content = result.content?.[0]?.text || "{}"
-    try {
-      return JSON.parse(content.replace(/```json|```/g, "").trim())
-    } catch {
-      return { body: text }
-    }
+    return result.fields ?? { body: text }
   }
 
   async function handleSaveClose() {

@@ -1,35 +1,19 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, useCallback } from "react"
 import { Mic, MicOff, Pencil, Trash2, X, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
 const DEEPGRAM_API_KEY = "0a24be660662c358051b6a32a5a69742cf8d6b0b"
-const API_URL = "http://localhost:3003"
-
-// ─── Test sentence ────────────────────────────────────────────────────────────
-//const TEST_DICTATION =
- // "I would like to send a letter at my Royal Adelaide address to Peter Solder, the cardiologist " +
-  //"who works in Essendon. It is about the patient Jane Smith. Date of birth, first of the first " +
-  //"nineteen eighty three, and her phone number is zero four three nine three zero nine one four zero. " +
-  //"Please tell Peter that I have recently examined Jane and that her heart valve is functioning at " +
-  //"fifty percent. Uh, please review Jane and take over care as you see fit."
+import { API_URL } from "@/lib/config"
 
 export interface ParsedFields {
-  senderFirstName?: string
-  senderLastName?: string
-  senderSpeciality?: string
-  senderClinicHint?: string
-  senderSuburb?: string
   recipientSalutation?: string
   recipientFirstName?: string
   recipientLastName?: string
-  recipientSpeciality?: string
   recipientClinicName?: string
-  recipientSuburb?: string
   patientName?: string
   patientDOB?: string
-  patientPhone?: string
   body?: string
 }
 
@@ -44,6 +28,7 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
   const [isListening, setIsListening] = useState(false)
   const [isEditing, setIsEditing] = useState(false)
   const [isParsing, setIsParsing] = useState(false)
+  const [parsedFields, setParsedFields] = useState<ParsedFields | null>(null)
   const [statusMsg, setStatusMsg] = useState("Click the microphone to start dictating")
 
   const wsRef = useRef<WebSocket | null>(null)
@@ -52,19 +37,18 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
   const confirmedTextRef = useRef("")
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
+  // Auto-scroll textarea as text grows
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.scrollTop = textareaRef.current.scrollHeight
     }
   }, [rawText, interimText])
 
-  // NOTE: Deepgram auto-start disabled for testing.
-  // Uncomment to re-enable live dictation:
-  //
+  // Start Deepgram on mount
   useEffect(() => {
-     startListening()
-     return () => stopListening()
-   }, [])
+    startListening()
+    return () => stopListening()
+  }, [])
 
   async function startListening() {
     try {
@@ -92,6 +76,7 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
         const data = JSON.parse(msg.data)
         const transcript = data?.channel?.alternatives?.[0]?.transcript
         if (!transcript) return
+
         if (data.is_final) {
           confirmedTextRef.current = confirmedTextRef.current + transcript + " "
           setRawText(confirmedTextRef.current)
@@ -134,20 +119,42 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
     stopListening()
     setRawText("")
     setInterimText("")
+    setParsedFields(null)
     confirmedTextRef.current = ""
     setStatusMsg("Cleared — click the microphone to start again")
   }
 
   async function parseWithClaude(text: string): Promise<ParsedFields> {
-    const response = await fetch(`${API_URL}/api/ai/parse-dictation`, {
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 1000,
+        messages: [{
+          role: "user",
+          content: `You are a medical referral letter assistant. Extract structured information from this dictated text and return ONLY a JSON object with these fields (omit any field not mentioned):
+- recipientSalutation (Dr, Mr, Mrs, Ms, Prof)
+- recipientFirstName
+- recipientLastName
+- recipientClinicName
+- patientName (full name)
+- patientDOB (date of birth, any format found)
+- body (the main clinical/referral content, everything that is not patient or recipient info)
+
+Dictated text: "${text}"
+
+Return ONLY valid JSON, no explanation.`
+        }]
+      })
     })
     const result = await response.json()
-    if (result.success) return result.fields
-    return { body: text }
+    const content = result.content?.[0]?.text || "{}"
+    try {
+      return JSON.parse(content.replace(/```json|```/g, "").trim())
+    } catch {
+      return { body: text }
+    }
   }
 
   async function handleSaveClose() {
@@ -162,9 +169,11 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
 
     try {
       const fields = await parseWithClaude(rawText)
+      setParsedFields(fields)
       onSave(fields, rawText)
       onClose()
     } catch {
+      // Fallback: send everything to body
       onSave({ body: rawText }, rawText)
       onClose()
     } finally {
@@ -177,26 +186,28 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
   return (
     <>
       {/* Backdrop */}
-      <div className="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm" onClick={onClose} />
+      <div
+        className="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm"
+        onClick={onClose}
+      />
 
-      {/* Popup */}
+      {/* Popup — floats over lower-middle panel */}
       <div className="fixed z-50 bottom-[80px] left-1/2 -translate-x-1/2 w-[640px] max-w-[95vw] rounded-xl border border-border bg-card shadow-2xl flex flex-col overflow-hidden">
 
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-5 py-3 bg-card">
           <div className="flex items-center gap-3">
+            {/* Pulsing mic icon */}
             <div className="relative flex items-center justify-center">
               {isListening && (
                 <span className="absolute inline-flex h-8 w-8 rounded-full bg-red-500 opacity-40 animate-ping" />
               )}
               <div
                 className={`flex h-8 w-8 items-center justify-center rounded-full cursor-pointer transition-colors ${
-                  isListening
-                    ? "bg-red-500 text-white"
-                    : "bg-muted text-muted-foreground hover:bg-muted/70"
+                  isListening ? "bg-red-500 text-white" : "bg-muted text-muted-foreground"
                 }`}
                 onClick={toggleListening}
-                title={isListening ? "Pause dictation" : "Start dictation"}
+                title={isListening ? "Pause dictation" : "Resume dictation"}
               >
                 {isListening ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
               </div>
@@ -207,22 +218,27 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
             </div>
           </div>
 
+          {/* Action buttons */}
           <div className="flex items-center gap-2">
             <Button
-              variant="outline" size="sm"
+              variant="outline"
+              size="sm"
               onClick={() => {
                 setIsEditing(!isEditing)
                 setTimeout(() => textareaRef.current?.focus(), 50)
               }}
               className="h-7 px-3 text-xs"
+              title="Edit dictated text"
             >
               <Pencil className="mr-1 h-3 w-3" />
               Edit
             </Button>
             <Button
-              variant="outline" size="sm"
+              variant="outline"
+              size="sm"
               onClick={handleClear}
               className="h-7 px-3 text-xs text-destructive hover:text-destructive"
+              title="Clear all text"
             >
               <Trash2 className="mr-1 h-3 w-3" />
               Clear
@@ -232,6 +248,7 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
               onClick={handleSaveClose}
               disabled={isParsing}
               className="h-7 px-3 text-xs"
+              title="Save and close"
             >
               {isParsing ? (
                 <><Loader2 className="mr-1 h-3 w-3 animate-spin" /> Analysing…</>
@@ -275,6 +292,7 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
             </div>
           )}
 
+          {/* Live indicator */}
           {isListening && (
             <div className="absolute bottom-6 right-6 flex items-center gap-1.5 bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">
               <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
@@ -283,16 +301,15 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
           )}
         </div>
 
-        {/* Footer */}
+        {/* Footer hint */}
         <div className="border-t border-border px-5 py-2 bg-card flex items-center justify-between">
           <p className="text-[11px] text-muted-foreground">
-            AI will extract sender, patient, recipient & clinical fields automatically on Save
+            AI will extract patient, recipient & clinical fields automatically on Save
           </p>
           <p className="text-[11px] text-muted-foreground">
             Deepgram nova-2-medical · en-AU
           </p>
         </div>
-
       </div>
     </>
   )
