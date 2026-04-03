@@ -39,6 +39,7 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
   const streamRef = useRef<MediaStream | null>(null)
   const confirmedTextRef = useRef("")
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const startedRef = useRef(false)
 
   // Auto-scroll textarea as text grows
   useEffect(() => {
@@ -49,6 +50,8 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
 
   // Start Deepgram on mount
   useEffect(() => {
+    if (startedRef.current) return
+    startedRef.current = true
     startListening()
     return () => stopListening()
   }, [])

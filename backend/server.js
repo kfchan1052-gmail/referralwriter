@@ -714,7 +714,9 @@ SENDER (first-person speaker):
 - senderSuburb
 
 RECIPIENT:
-- recipientSalutation, recipientFirstName, recipientLastName
+- recipientSalutation (ONLY one of: Dr / Mr / Mrs / Ms / Prof - never a first name. If recipient is a specialist, default to "Dr")
+- recipientFirstName (first name only, never a salutation word)
+- recipientLastName
 - recipientSpeciality
 - recipientClinicName (the name of the clinic or hospital, NOT a suburb or city name)
 - recipientSuburb (the suburb or city where the recipient works, e.g. if text says "works in Essendon" → "Essendon")
@@ -761,12 +763,19 @@ const fields = {
   }
 })
 
-aiRouter.get("/sender-lookup", requireAuth, (req, res) => {
+aiRouter.get("/sender-lookup", async (req, res) => {
   try {
-    const user = db.prepare("SELECT * FROM users WHERE user_id = ?").get(req.session.userId)
-    if (!user?.email) return res.json({ success: false, error: "No email on user account" })
+    let email
+    if (req.session && req.session.userId) {
+      const user = db.prepare("SELECT * FROM users WHERE user_id = ?").get(req.session.userId)
+      email = user ? user.email : null
+    }
+    if (!email && req.query.email) {
+      email = req.query.email
+    }
+    if (!email) return res.json({ success: false, error: "No email provided" })
 
-    const match = db.prepare("SELECT prac_id FROM contact_details WHERE practitioner_email = ?").get(user.email)
+    const match = db.prepare("SELECT prac_id FROM contact_details WHERE practitioner_email = ?").get(email)
     if (!match) return res.json({ success: false, error: "No practitioner match found" })
 
     const practitioner = db.prepare("SELECT * FROM practitioner WHERE prac_id = ?").get(match.prac_id)

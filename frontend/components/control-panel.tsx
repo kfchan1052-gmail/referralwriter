@@ -1377,7 +1377,7 @@ console.log("Recipient search initial:", {
       if (fields.body) updateField("body", (data.body ? data.body + "\n\n" : "") + fields.body)
       // ── Sender → email-based lookup, fall back to Claude extraction ──
     console.log("Calling sender-lookup...")
-fetch(`${API_URL}/api/ai/sender-lookup`, { credentials: "include" })
+fetch(`${API_URL}/api/ai/sender-lookup?email=${encodeURIComponent(data.senderEmail || "")}`, { credentials: "include" })
   .then(res => res.json())
   .then(result => {
     console.log("Sender lookup result:", JSON.stringify(result, null, 2))

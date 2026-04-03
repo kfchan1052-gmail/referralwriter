@@ -40,12 +40,14 @@ interface RecipientSearchDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSelect: (result: SearchResult) => void
+  initialValues?: Record<string, string>
 }
 
 export function RecipientSearchDialog({
   open,
   onOpenChange,
   onSelect,
+  initialValues,
 }: RecipientSearchDialogProps) {
   const [firstName, setFirstName] = useState("")
   const [lastName, setLastName] = useState("")
@@ -61,6 +63,23 @@ export function RecipientSearchDialog({
   const [usedParams, setUsedParams] = useState<Record<string, string>>({})
   const debounceTimer = useRef<NodeJS.Timeout | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    if (open && initialValues && Object.keys(initialValues).length > 0) {
+      if (initialValues.firstName)  setFirstName(initialValues.firstName)
+      if (initialValues.lastName)   setLastName(initialValues.lastName)
+      if (initialValues.speciality) setSpeciality(initialValues.speciality)
+      if (initialValues.suburb)     setSuburb(initialValues.suburb)
+    }
+    if (!open) {
+      setFirstName("")
+      setLastName("")
+      setSpeciality("")
+      setSuburb("")
+      setResults([])
+      setHasSearched(false)
+    }
+  }, [open])
 
   const hasInput = firstName || lastName || speciality || suburb || practiceName || practiceAddress || ahpraNo || email
 
