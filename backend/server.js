@@ -834,6 +834,7 @@ emailRouter.post("/send", async (req, res) => {
 // ==================== MOUNT ROUTERS ====================
 
 const { router: screenshotsRouter, setupScreenshotWatcher } = require("./routes/screenshots");
+const migrateRouter = require("./routes/migrate")(db);
 
 app.get("/api/health", (req, res) => {
   res.json({ 
@@ -853,6 +854,7 @@ app.use("/api/ai", aiRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/users", usersRouter);
 app.use("/api/screenshots", screenshotsRouter);
+app.use("/api/migrate", migrateRouter);
 
 // Error handling middleware
 app.use((err, req, res, next) => {
