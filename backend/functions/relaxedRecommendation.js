@@ -1,24 +1,22 @@
-function exactMatchQuery(db, params) {
+async function exactMatchQuery(db, params) {
   const where = [];
   const values = [];
+  let i = 1;
 
   if (params.first_name) {
-    where.push("p.first_name LIKE ?");
+    where.push(`p.first_name ILIKE $${i++}`);
     values.push(`%${params.first_name}%`);
   }
-
   if (params.last_name) {
-    where.push("p.last_name LIKE ?");
+    where.push(`p.last_name ILIKE $${i++}`);
     values.push(`%${params.last_name}%`);
   }
-
   if (params.speciality) {
-    where.push("p.speciality LIKE ?");
+    where.push(`p.speciality ILIKE $${i++}`);
     values.push(`%${params.speciality}%`);
   }
-
   if (params.suburb) {
-    where.push("pr.suburb LIKE ?");
+    where.push(`pr.suburb ILIKE $${i++}`);
     values.push(`%${params.suburb}%`);
   }
 
@@ -30,38 +28,36 @@ function exactMatchQuery(db, params) {
     JOIN practitioner p ON p.prac_id = c.prac_id
     JOIN practice pr ON pr.practice_id = c.practice_id
     WHERE ${where.join(" AND ")}
-    LIMIT 5;
+    LIMIT 5
   `;
 
-  return db.prepare(sql).all(values);
+  const result = await db.query(sql, values);
+  return result.rows;
 }
 
-function scoredRecommendationQuery(db, params, limit = 5) {
+async function scoredRecommendationQuery(db, params, limit = 5) {
   const scoreParts = [];
   const values = [];
+  let i = 1;
 
   if (params.first_name) {
-    scoreParts.push("CASE WHEN p.first_name LIKE ? THEN 2 ELSE 0 END");
+    scoreParts.push(`CASE WHEN p.first_name ILIKE $${i++} THEN 2 ELSE 0 END`);
     values.push(`%${params.first_name}%`);
   }
-
   if (params.last_name) {
-    scoreParts.push("CASE WHEN p.last_name LIKE ? THEN 3 ELSE 0 END");
+    scoreParts.push(`CASE WHEN p.last_name ILIKE $${i++} THEN 3 ELSE 0 END`);
     values.push(`%${params.last_name}%`);
   }
-
   if (params.speciality) {
-    scoreParts.push("CASE WHEN p.speciality LIKE ? THEN 5 ELSE 0 END");
+    scoreParts.push(`CASE WHEN p.speciality ILIKE $${i++} THEN 5 ELSE 0 END`);
     values.push(`%${params.speciality}%`);
   }
-
   if (params.suburb) {
-    scoreParts.push("CASE WHEN pr.suburb LIKE ? THEN 4 ELSE 0 END");
+    scoreParts.push(`CASE WHEN pr.suburb ILIKE $${i++} THEN 4 ELSE 0 END`);
     values.push(`%${params.suburb}%`);
   }
-
   if (params.post_code) {
-    scoreParts.push("CASE WHEN pr.post_code = ? THEN 3 ELSE 0 END");
+    scoreParts.push(`CASE WHEN pr.post_code = $${i++} THEN 3 ELSE 0 END`);
     values.push(params.post_code);
   }
 
@@ -75,28 +71,25 @@ function scoredRecommendationQuery(db, params, limit = 5) {
       p.speciality,
       pr.practice_name,
       pr.suburb,
-      (${scoreParts.join(" + ")}) AS score 
-
-
+      (${scoreParts.join(" + ")}) AS score
     FROM contact_details c
     JOIN practitioner p ON p.prac_id = c.prac_id
     JOIN practice pr ON pr.practice_id = c.practice_id
-
     ORDER BY score DESC
-    LIMIT ${limit};
+    LIMIT ${limit}
   `;
 
-  return db.prepare(sql).all(values);
+  const result = await db.query(sql, values);
+  return result.rows;
 }
-function searchWithRecommendation(db, params, limit = 5) {
-  const exact = exactMatchQuery(db, params);
 
+async function searchWithRecommendation(db, params, limit = 5) {
+  const exact = await exactMatchQuery(db, params);
   if (exact.length > 0) {
     return { type: "exact", results: exact };
   }
-
-  const recommended = scoredRecommendationQuery(db, params, limit);
-
+  const recommended = await scoredRecommendationQuery(db, params, limit);
   return { type: "recommended", results: recommended };
 }
+
 module.exports = searchWithRecommendation;
