@@ -43,6 +43,7 @@ app.use(cors({
       "https://referralwriter-api-production.up.railway.app",
       "https://pleasant-truth-production-0000.up.railway.app"
     ]
+    if (!origin || allowed.includes(origin)) {
       callback(null, true)
     } else {
       console.log('CORS blocked:', origin)
