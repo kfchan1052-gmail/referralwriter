@@ -35,12 +35,20 @@ const pgSession = require("connect-pg-simple")(session);
 
 // Middleware
 app.use(cors({
-  origin: [
-    "http://localhost:3000",
-    "http://localhost:3001",
-    "http://localhost:3002",
-    "https://referralwriter-api-production.up.railway.app"
-  ],
+  origin: function(origin, callback) {
+    const allowed = [
+      "http://localhost:3000",
+      "http://localhost:3001",
+      "http://localhost:3002",
+      "https://referralwriter-api-production.up.railway.app",
+      "https://pleasant-truth-production-0000.up.railway.app"
+    ]
+      callback(null, true)
+    } else {
+      console.log('CORS blocked:', origin)
+      callback(new Error('Not allowed by CORS'))
+    }
+  },
   credentials: true
 }));
 app.use(express.json());
