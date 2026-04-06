@@ -415,6 +415,10 @@ async function initUsersTable() {
     )
   `);
 
+// Add status column if it doesn't exist (for existing DBs)
+  await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'approved'`);
+
+
   const countResult = await db.query("SELECT COUNT(*) as c FROM users");
   if (parseInt(countResult.rows[0].c) === 0) {
     const hash = bcrypt.hashSync("admin123", 10);
@@ -448,14 +452,12 @@ function requireAdmin(req, res, next) {
   if (req.session && req.session.role === "Admin") return next();
   return res.status(403).json({ success: false, error: "Admin access required." });
 }
-
 async function generateAccountNo() {
-  const result = await db.query("SELECT account_no FROM users ORDER BY user_id DESC LIMIT 1");
+  const result = await db.query("SELECT account_no FROM users ORDER BY account_no DESC LIMIT 1");
   if (result.rows.length === 0) return "USR001";
   const num = parseInt(result.rows[0].account_no.replace("USR", "")) + 1;
   return "USR" + String(num).padStart(3, "0");
 }
-
 // ==================== AUTH ROUTES ====================
 const authRouter = express.Router();
 
@@ -469,6 +471,10 @@ authRouter.post("/login", async (req, res) => {
   if (!user || !bcrypt.compareSync(password, user.password_hash)) {
     return res.status(401).json({ success: false, error: "Invalid username or password." });
   }
+if (user.status === "pending") {
+    return res.status(403).json({ success: false, error: "Your account is pending admin approval." });
+  }
+
   req.session.userId = user.user_id;
   req.session.username = user.username;
   req.session.role = user.role;
@@ -481,6 +487,41 @@ authRouter.post("/logout", (req, res) => {
   req.session.destroy(() => res.json({ success: true, message: "Logged out." }));
 });
 
+authRouter.post("/signup-request", async (req, res) => {
+  const { username, password, salutation, first_name, last_name,
+          post_nominals, speciality, clinic_name, address_line1,
+          address_line2, phone, email, provider_number, ahpra_number } = req.body
+  if (!username || !password || !first_name || !last_name) {
+    return res.status(400).json({ success: false, error: "Required fields missing." })
+  }
+  try {
+    const existing = await db.query("SELECT user_id FROM users WHERE username = $1", [username])
+    if (existing.rows.length > 0) {
+      return res.status(409).json({ success: false, error: "An account with this email already exists." })
+    }
+    const account_no = await generateAccountNo()
+    const password_hash = bcrypt.hashSync(password, 10)
+    await db.query(`
+      INSERT INTO users (account_no, username, password_hash, role, first_name, last_name,
+        salutation, post_nominals, speciality, clinic_name, address_line1, address_line2,
+        phone, email, provider_number, ahpra_number, status)
+      VALUES ($1,$2,$3,'Doctor',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'pending')
+    `, [account_no, username, password_hash, first_name, last_name, salutation || 'Dr',
+        post_nominals, speciality, clinic_name, address_line1, address_line2,
+        phone, email || username, provider_number, ahpra_number])
+    res.json({ success: true, message: "Account request received." })
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message })
+  }
+})
+
+
+
+
+
+
+
+
 authRouter.get("/me", async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ success: false, error: "Not logged in." });
@@ -491,8 +532,66 @@ authRouter.get("/me", async (req, res) => {
   res.json({ success: true, user: safeUser });
 });
 
+
+
+
+
+
 // ==================== USER MANAGEMENT ROUTES ====================
 const usersRouter = express.Router();
+
+usersRouter.get("/pending", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const result = await db.query(
+      "SELECT user_id, account_no, username, role, first_name, last_name, salutation, speciality, clinic_name, email, phone, status, created_at FROM users WHERE status = 'pending' ORDER BY created_at DESC"
+    )
+    res.json({ success: true, data: result.rows })
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message })
+  }
+})
+
+usersRouter.post("/:id/approve", requireAuth, requireAdmin, async (req, res) => {
+  const { id } = req.params
+  await db.query("UPDATE users SET status = 'approved' WHERE user_id = $1", [id])
+  const userResult = await db.query("SELECT * FROM users WHERE user_id = $1", [id])
+  const user = userResult.rows[0]
+  if (user?.email) {
+    try {
+      await transporter.sendMail({
+        from: process.env.EMAIL_FROM,
+        to: user.email,
+        subject: "ReferralWriter AI — Account Approved",
+        html: `<p>Dear ${user.salutation || ""} ${user.first_name} ${user.last_name},</p>
+               <p>Your ReferralWriter AI account has been approved. You can now log in at:</p>
+               <p><a href="https://referralwriter-api-production.up.railway.app">ReferralWriter AI</a></p>
+               <p>Your username is: <strong>${user.username}</strong></p>
+               <p>Regards,<br/>ReferralWriter AI</p>`
+      })
+    } catch (e) { console.error("Approval email failed:", e.message) }
+  }
+  res.json({ success: true, message: "User approved." })
+})
+usersRouter.post("/:id/reject", requireAuth, requireAdmin, async (req, res) => {
+  const { id } = req.params
+  const userResult = await db.query("SELECT * FROM users WHERE user_id = $1", [id])
+  const user = userResult.rows[0]
+  await db.query("DELETE FROM users WHERE user_id = $1 AND status = 'pending'", [id])
+  if (user?.email) {
+    try {
+      await transporter.sendMail({
+        from: process.env.EMAIL_FROM,
+        to: user.email,
+        subject: "ReferralWriter AI — Account Request Update",
+        html: `<p>Dear ${user.salutation || ""} ${user.first_name} ${user.last_name},</p>
+               <p>Unfortunately your ReferralWriter AI account request has not been approved at this time.</p>
+               <p>Please contact your clinic administrator for further information.</p>
+               <p>Regards,<br/>ReferralWriter AI</p>`
+      })
+    } catch (e) { console.error("Rejection email failed:", e.message) }
+  }
+  res.json({ success: true, message: "User rejected and removed." })
+})
 
 usersRouter.get("/", requireAuth, requireAdmin, async (req, res) => {
   const result = await db.query(
