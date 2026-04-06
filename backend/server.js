@@ -54,6 +54,9 @@ app.use(cors({
 }));
 app.use(express.json());
 app.use('/public', express.static(path.join(__dirname, 'public')));
+
+
+app.set("trust proxy", 1);
 app.use(session({
   store: new pgSession({
     pool: db,
@@ -63,16 +66,12 @@ app.use(session({
   secret: process.env.SESSION_SECRET || "referralwriter-secret-key",
   resave: false,
   saveUninitialized: false,
-
   cookie: { 
-  secure: process.env.NODE_ENV === "production",
-  httpOnly: true, 
-  maxAge: 8 * 60 * 60 * 1000,
-  sameSite: process.env.NODE_ENV === "production" ? "none" : "lax"
-}
-
-
-
+    secure: true,
+    httpOnly: true, 
+    maxAge: 8 * 60 * 60 * 1000,
+    sameSite: "none"
+  }
 }));
 
 // Request logging middleware
