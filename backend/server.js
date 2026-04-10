@@ -40,6 +40,7 @@ app.use(cors({
       "http://localhost:3000",
       "http://localhost:3001",
       "http://localhost:3002",
+      "http://10.0.0.226:3002",
       "https://referralwriter-api-production.up.railway.app",
       "https://pleasant-truth-production-0000.up.railway.app"
     ]
@@ -66,12 +67,12 @@ app.use(session({
   secret: process.env.SESSION_SECRET || "referralwriter-secret-key",
   resave: false,
   saveUninitialized: false,
-  cookie: { 
-    secure: true,
-    httpOnly: true, 
-    maxAge: 8 * 60 * 60 * 1000,
-    sameSite: "none"
+ cookie: { 
+    secure: false,
+    maxAge: 24 * 60 * 60 * 1000,
+    sameSite: "lax"
   }
+
 }));
 
 // Request logging middleware
