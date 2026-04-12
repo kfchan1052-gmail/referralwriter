@@ -76,6 +76,26 @@ app.use((req, res, next) => {
 });
 
 const relaxedRecommendation = require("./functions/relaxedRecommendation.js");
+const { verifyFirebaseToken } = require("./lib/firebase-admin");
+
+/**
+ * Attempt to extract the caller's practitioner_id from a Firebase Bearer token.
+ * Returns null (never throws) — search routes remain accessible without a token.
+ */
+async function getCallerPractitionerId(req) {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
+    const decoded = await verifyFirebaseToken(authHeader.slice(7));
+    const result = await db.query(
+      "SELECT practitioner_id FROM firebase_users WHERE firebase_uid = $1",
+      [decoded.uid]
+    );
+    return result.rows[0]?.practitioner_id || null;
+  } catch {
+    return null;
+  }
+}
 
 // ==================== PRACTITIONERS ROUTES ====================
 const practitionersRouter = express.Router();
@@ -91,12 +111,16 @@ practitionersRouter.get("/", async (req, res) => {
       offset = 0
     } = req.query;
 
+    const callerPracId = await getCallerPractitionerId(req);
+
     const whereClauses = [];
     const params = [];
     let i = 1;
-    let needsJoin = false;
-
-    if (suburb) needsJoin = true;
+    // Always join contact_details so we can apply is_searchable filter
+    const joinClause = `
+      JOIN contact_details c ON p.prac_id = c.prac_id
+      JOIN practice pr ON c.practice_id = pr.practice_id
+    `;
 
     if (speciality) {
       whereClauses.push(`p.speciality ILIKE $${i++}`);
@@ -115,10 +139,16 @@ practitionersRouter.get("/", async (req, res) => {
       params.push(`%${suburb}%`);
     }
 
-    const joinClause = needsJoin
-      ? `JOIN contact_details c ON p.prac_id = c.prac_id JOIN practice pr ON c.practice_id = pr.practice_id`
-      : "";
-    const whereClause = whereClauses.length > 0 ? `WHERE ${whereClauses.join(" AND ")}` : "";
+    // Only show legacy rows OR rows explicitly marked searchable
+    whereClauses.push(`(c.is_searchable = true OR c.firebase_uid IS NULL)`);
+
+    // Exclude the caller's own practitioner from results
+    if (callerPracId) {
+      whereClauses.push(`p.prac_id != $${i++}`);
+      params.push(callerPracId);
+    }
+
+    const whereClause = `WHERE ${whereClauses.join(" AND ")}`;
 
     const sql = `
       SELECT DISTINCT p.prac_id, p.first_name, p.last_name, p.salutation, p.speciality, p.ahpra_no
@@ -247,7 +277,12 @@ searchRouter.post("/recommend", async (req, res) => {
   try {
     const params = req.body;
     const limit = req.body.limit || 10;
-    const result = await relaxedRecommendation(db, params, limit);
+    const callerPracId = await getCallerPractitionerId(req);
+    const options = {
+      searchable_only: true,
+      exclude_prac_id: callerPracId || undefined,
+    };
+    const result = await relaxedRecommendation(db, params, limit, options);
     res.json({ success: true, ...result });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
@@ -262,15 +297,24 @@ searchRouter.get("/quick", async (req, res) => {
       return res.json({ success: true, data: { practitioners: [], practices: [] } });
     }
 
+    const callerPracId = await getCallerPractitionerId(req);
     const results = { practitioners: [], practices: [] };
 
     if (type === "all" || type === "practitioners") {
+      const excludeClause = callerPracId ? `AND p.prac_id != $3` : "";
+      const queryParams = [`%${q}%`, parseInt(limit)];
+      if (callerPracId) queryParams.push(callerPracId);
+
       const r = await db.query(`
-        SELECT prac_id as id, first_name || ' ' || last_name as name, speciality, 'practitioner' as type
-        FROM practitioner
-        WHERE first_name ILIKE $1 OR last_name ILIKE $1 OR speciality ILIKE $1
+        SELECT DISTINCT p.prac_id as id, p.first_name || ' ' || p.last_name as name,
+               p.speciality, 'practitioner' as type
+        FROM practitioner p
+        JOIN contact_details c ON c.prac_id = p.prac_id
+        WHERE (p.first_name ILIKE $1 OR p.last_name ILIKE $1 OR p.speciality ILIKE $1)
+          AND (c.is_searchable = true OR c.firebase_uid IS NULL)
+          ${excludeClause}
         LIMIT $2
-      `, [`%${q}%`, parseInt(limit)]);
+      `, queryParams);
       results.practitioners = r.rows;
     }
 
@@ -294,7 +338,9 @@ searchRouter.get("/advanced", async (req, res) => {
   try {
     const { first_name, last_name, speciality, practice_name, suburb, postcode, street_name, limit = 20 } = req.query;
 
-    const whereClauses = ["1=1"];
+    const callerPracId = await getCallerPractitionerId(req);
+
+    const whereClauses = ["(c.is_searchable = true OR c.firebase_uid IS NULL)"];
     const params = [];
     let i = 1;
 
@@ -305,13 +351,14 @@ searchRouter.get("/advanced", async (req, res) => {
     if (suburb) { whereClauses.push(`pr.suburb ILIKE $${i++}`); params.push(`%${suburb}%`); }
     if (postcode) { whereClauses.push(`pr.post_code = $${i++}`); params.push(postcode); }
     if (street_name) { whereClauses.push(`pr.street_name ILIKE $${i++}`); params.push(`%${street_name}%`); }
+    if (callerPracId) { whereClauses.push(`p.prac_id != $${i++}`); params.push(callerPracId); }
 
     params.push(parseInt(limit));
 
     const sql = `
       SELECT p.prac_id, p.first_name, p.last_name, p.salutation, p.speciality, p.ahpra_no,
              pr.practice_id, pr.practice_name, pr.street_no, pr.street_name, pr.suburb, pr.post_code,
-             c.practitioner_email, c.practitioner_phone_no
+             c.practitioner_email, c.practitioner_phone_no, c.preset_name
       FROM contact_details c
       JOIN practitioner p ON p.prac_id = c.prac_id
       JOIN practice pr ON pr.practice_id = c.practice_id
@@ -863,6 +910,96 @@ async function initFirebaseUsersTable() {
 }
 initFirebaseUsersTable().catch(err => console.error("❌ firebase_users table init failed:", err));
 
+// ── Schema migrations (run at startup, all idempotent) ──────────────────────
+async function runSchemaMigrations() {
+  // ── firebase_users additions ─────────────────────────────────────────────
+  // practitioner_id: links an app user to their practitioners row (NULL = not yet created)
+  await db.query(`
+    ALTER TABLE firebase_users
+    ADD COLUMN IF NOT EXISTS practitioner_id INTEGER
+    REFERENCES practitioner(prac_id)
+  `);
+  // onboarding_complete: tracks whether the user has finished first-time setup
+  await db.query(`
+    ALTER TABLE firebase_users
+    ADD COLUMN IF NOT EXISTS onboarding_complete BOOLEAN NOT NULL DEFAULT false
+  `);
+
+  // ── contact_details additions ────────────────────────────────────────────
+  // preset_name: user-defined label for this location (e.g. "Main Clinic")
+  await db.query(`
+    ALTER TABLE contact_details
+    ADD COLUMN IF NOT EXISTS preset_name VARCHAR(255)
+  `);
+  // is_default: one default per practitioner (enforced by partial unique index below)
+  await db.query(`
+    ALTER TABLE contact_details
+    ADD COLUMN IF NOT EXISTS is_default BOOLEAN NOT NULL DEFAULT false
+  `);
+  // is_searchable: controls whether this location appears in recipient search results
+  await db.query(`
+    ALTER TABLE contact_details
+    ADD COLUMN IF NOT EXISTS is_searchable BOOLEAN NOT NULL DEFAULT false
+  `);
+  // firebase_uid: identifies which rows belong to app (firebase) users; NULL = legacy/imported data
+  await db.query(`
+    ALTER TABLE contact_details
+    ADD COLUMN IF NOT EXISTS firebase_uid VARCHAR(128)
+  `);
+  // Enforce only one default per practitioner using a partial unique index
+  await db.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS contact_details_one_default_per_prac
+    ON contact_details (prac_id)
+    WHERE is_default = true
+  `);
+
+  // ── practice additions ───────────────────────────────────────────────────
+  await db.query(`ALTER TABLE practice ADD COLUMN IF NOT EXISTS fax TEXT`);
+  // address_line1 / address_line2: free-form alternatives to the structured street fields
+  await db.query(`ALTER TABLE practice ADD COLUMN IF NOT EXISTS address_line1 TEXT`);
+  await db.query(`ALTER TABLE practice ADD COLUMN IF NOT EXISTS address_line2 TEXT`);
+
+  // ── FK constraint fixes ───────────────────────────────────────────────────
+  // firebase_users.practitioner_id: change to ON DELETE SET NULL so deleting a
+  // practitioner row automatically nulls firebase_users.practitioner_id instead of erroring.
+  await db.query(`
+    DO $$ BEGIN
+      BEGIN
+        ALTER TABLE firebase_users DROP CONSTRAINT firebase_users_practitioner_id_fkey;
+      EXCEPTION WHEN undefined_object THEN NULL; END;
+      BEGIN
+        ALTER TABLE firebase_users
+          ADD CONSTRAINT firebase_users_practitioner_id_fkey
+          FOREIGN KEY (practitioner_id)
+          REFERENCES practitioner(prac_id)
+          ON DELETE SET NULL
+          ON UPDATE CASCADE;
+      EXCEPTION WHEN duplicate_object THEN NULL; END;
+    END $$;
+  `);
+
+  // contact_details.prac_id: change to ON DELETE CASCADE so deleting a practitioner
+  // row automatically removes all related contact_details rows.
+  await db.query(`
+    DO $$ BEGIN
+      BEGIN
+        ALTER TABLE contact_details DROP CONSTRAINT contact_details_prac_id_fkey;
+      EXCEPTION WHEN undefined_object THEN NULL; END;
+      BEGIN
+        ALTER TABLE contact_details
+          ADD CONSTRAINT contact_details_prac_id_fkey
+          FOREIGN KEY (prac_id)
+          REFERENCES practitioner(prac_id)
+          ON DELETE CASCADE
+          ON UPDATE CASCADE;
+      EXCEPTION WHEN duplicate_object THEN NULL; END;
+    END $$;
+  `);
+
+  console.log("✅ Schema migrations applied");
+}
+runSchemaMigrations().catch(err => console.error("❌ Schema migration failed:", err));
+
 // Generate account_no for firebase_users (fb prefix)
 async function generateFirebaseAccountNo() {
   const result = await db.query("SELECT account_no FROM firebase_users ORDER BY account_no DESC LIMIT 1");
@@ -872,7 +1009,7 @@ async function generateFirebaseAccountNo() {
   return `FBU${String(num).padStart(3, "0")}`;
 }
 
-// POST /api/firebase-auth/sync-user — called after Firebase sign up
+// POST /api/firebase-auth/sync-user — called after Firebase sign up (idempotent)
 firebaseAuthRouter.post("/sync-user", async (req, res) => {
   const { firebase_uid, email, first_name, last_name } = req.body;
   if (!firebase_uid || !email) {
@@ -882,17 +1019,17 @@ firebaseAuthRouter.post("/sync-user", async (req, res) => {
     // Idempotent: return existing record if already synced
     const existing = await db.query("SELECT * FROM firebase_users WHERE firebase_uid = $1", [firebase_uid]);
     if (existing.rows.length > 0) {
-      const { password_hash: _ph, ...safeUser } = existing.rows[0];
-      return res.json({ success: true, user: safeUser });
+      return res.json({ success: true, user: existing.rows[0] });
     }
     const account_no = await generateFirebaseAccountNo();
     const result = await db.query(`
       INSERT INTO firebase_users
-        (firebase_uid, account_no, username, first_name, last_name, email)
-      VALUES ($1, $2, $3, $4, $5, $6)
+        (firebase_uid, account_no, username, first_name, last_name, email,
+         role, practitioner_id, onboarding_complete)
+      VALUES ($1, $2, $3, $4, $5, $6, 'Doctor', NULL, false)
       RETURNING *
-    `, [firebase_uid, account_no, email, first_name || "", last_name || "", email]);
-    res.json({ success: true, user: result.rows[0] });
+    `, [firebase_uid, account_no, email, first_name || null, last_name || null, email]);
+    res.status(201).json({ success: true, user: result.rows[0] });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }
@@ -1048,6 +1185,475 @@ firebaseAuthRouter.post("/sync-all-users", requireFirebaseAuth, async (req, res)
     res.json({ success: true, synced, skipped, total: synced + skipped });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// ── Location (Preset) Routes ────────────────────────────────────────────────
+
+/**
+ * Build the standard preset SELECT (contact_details JOIN practice).
+ * Used by GET and mutating routes to return a consistent shape.
+ */
+function presetSelectSql(extraWhere = "") {
+  return `
+    SELECT
+      c.prac_id, c.practice_id, c.preset_name, c.is_default, c.is_searchable,
+      c.firebase_uid, c.practitioner_email, c.practitioner_phone_no,
+      pr.practice_name, pr.phone_no, pr.practice_email, pr.fax,
+      pr.unit_level, pr.street_no, pr.street_name, pr.street_type,
+      pr.suburb, pr.state, pr.post_code, pr.address_line1, pr.address_line2
+    FROM contact_details c
+    JOIN practice pr ON pr.practice_id = c.practice_id
+    ${extraWhere}
+    ORDER BY c.is_default DESC, c.preset_name ASC
+  `;
+}
+
+// POST /api/firebase-auth/locations — create a new preset (location) for the logged-in user
+firebaseAuthRouter.post("/locations", requireFirebaseAuth, async (req, res) => {
+  const {
+    // Preset fields
+    preset_name, is_default = false, is_searchable = false,
+    // Practitioner extra fields (only used if this is the user's first preset)
+    speciality, ahpra_number, post_nominals,
+    // Practice fields
+    practice_name, street_no, street_name, street_type, unit_level,
+    suburb, state, post_code, phone_no, practice_email, fax,
+    address_line1, address_line2,
+    // Contact fields
+    practitioner_email, practitioner_phone_no,
+  } = req.body;
+
+  try {
+    // ── STEP A: Resolve or create practitioner row ──────────────────────────
+    const userRow = await db.query(
+      "SELECT * FROM firebase_users WHERE firebase_uid = $1",
+      [req.user.firebase_uid]
+    );
+    if (userRow.rows.length === 0) {
+      return res.status(404).json({ success: false, error: "User profile not found." });
+    }
+    const fbUser = userRow.rows[0];
+
+    let prac_id = fbUser.practitioner_id;
+
+    if (!prac_id) {
+      // First preset ever — create the practitioner row
+      const newPrac = await db.query(`
+        INSERT INTO practitioner (first_name, last_name, salutation, speciality, ahpra_no)
+        VALUES ($1, $2, $3, $4, $5)
+        RETURNING prac_id
+      `, [
+        fbUser.first_name || null,
+        fbUser.last_name  || null,
+        fbUser.salutation || null,
+        speciality        || fbUser.speciality || null,
+        ahpra_number      || fbUser.ahpra_number || null,
+      ]);
+      prac_id = newPrac.rows[0].prac_id;
+
+      // Link firebase_users → practitioner
+      await db.query(
+        "UPDATE firebase_users SET practitioner_id = $1 WHERE firebase_uid = $2",
+        [prac_id, req.user.firebase_uid]
+      );
+    } else {
+      // Update practitioner row with any newly provided professional details
+      if (speciality || ahpra_number || post_nominals) {
+        await db.query(`
+          UPDATE practitioner SET
+            speciality = COALESCE($1, speciality),
+            ahpra_no   = COALESCE($2, ahpra_no)
+          WHERE prac_id = $3
+        `, [speciality || null, ahpra_number || null, prac_id]);
+      }
+    }
+
+    // ── STEP B: Find or create practice row ────────────────────────────────
+    let practice_id;
+    if (practice_name && suburb && post_code) {
+      const existingPractice = await db.query(`
+        SELECT practice_id FROM practice
+        WHERE practice_name ILIKE $1 AND suburb ILIKE $2 AND post_code = $3
+        LIMIT 1
+      `, [practice_name, suburb, post_code]);
+
+      if (existingPractice.rows.length > 0) {
+        practice_id = existingPractice.rows[0].practice_id;
+      }
+    }
+
+    if (!practice_id) {
+      const newPractice = await db.query(`
+        INSERT INTO practice
+          (practice_name, street_no, street_name, street_type, unit_level,
+           suburb, state, post_code, phone_no, practice_email, fax,
+           address_line1, address_line2)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+        RETURNING practice_id
+      `, [
+        practice_name  || null, street_no      || null, street_name  || null,
+        street_type    || null, unit_level      || null, suburb       || null,
+        state          || null, post_code       || null, phone_no     || null,
+        practice_email || null, fax             || null,
+        address_line1  || null, address_line2   || null,
+      ]);
+      practice_id = newPractice.rows[0].practice_id;
+    }
+
+    // ── STEP C: Create contact_details row ─────────────────────────────────
+    // Determine is_default: force true if this is the user's first contact row
+    const existingContacts = await db.query(
+      "SELECT 1 FROM contact_details WHERE prac_id = $1 LIMIT 1",
+      [prac_id]
+    );
+    const forceDefault = existingContacts.rows.length === 0;
+    const makeDefault  = forceDefault || is_default;
+
+    // If making this the default, clear existing default first
+    if (makeDefault && !forceDefault) {
+      await db.query(
+        "UPDATE contact_details SET is_default = false WHERE prac_id = $1",
+        [prac_id]
+      );
+    }
+
+    await db.query(`
+      INSERT INTO contact_details
+        (prac_id, practice_id, preset_name, is_default, is_searchable,
+         firebase_uid, practitioner_email, practitioner_phone_no)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+    `, [
+      prac_id, practice_id,
+      preset_name          || practice_name || null,
+      makeDefault,
+      is_searchable,
+      req.user.firebase_uid,
+      practitioner_email   || null,
+      practitioner_phone_no|| null,
+    ]);
+
+    // ── STEP D: Mark onboarding complete ───────────────────────────────────
+    await db.query(
+      "UPDATE firebase_users SET onboarding_complete = true WHERE firebase_uid = $1",
+      [req.user.firebase_uid]
+    );
+
+    // Return the newly created preset
+    const preset = await db.query(
+      presetSelectSql("WHERE c.prac_id = $1 AND c.practice_id = $2"),
+      [prac_id, practice_id]
+    );
+    res.status(201).json({ success: true, preset: preset.rows[0] });
+
+  } catch (error) {
+    // Handle unique constraint violation on (prac_id, practice_id) PK
+    if (error.code === "23505") {
+      return res.status(409).json({
+        success: false,
+        error: "A preset for this practice already exists. Update the existing one instead.",
+      });
+    }
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /api/firebase-auth/locations — list all presets for the logged-in user
+firebaseAuthRouter.get("/locations", requireFirebaseAuth, async (req, res) => {
+  try {
+    const userRow = await db.query(
+      "SELECT practitioner_id FROM firebase_users WHERE firebase_uid = $1",
+      [req.user.firebase_uid]
+    );
+    const prac_id = userRow.rows[0]?.practitioner_id;
+    if (!prac_id) {
+      return res.json({ success: true, presets: [] });
+    }
+
+    const result = await db.query(
+      presetSelectSql("WHERE c.prac_id = $1"),
+      [prac_id]
+    );
+    res.json({ success: true, presets: result.rows });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// PUT /api/firebase-auth/locations/:practice_id — update a preset
+// :practice_id is used as the contact identifier (unique within a practitioner's rows)
+firebaseAuthRouter.put("/locations/:practice_id", requireFirebaseAuth, async (req, res) => {
+  const practice_id = parseInt(req.params.practice_id);
+  const {
+    preset_name, is_default, is_searchable,
+    // Practice fields that can be updated
+    practice_name, street_no, street_name, street_type, unit_level,
+    suburb, state, post_code, phone_no, practice_email, fax,
+    address_line1, address_line2,
+    // Contact fields
+    practitioner_email, practitioner_phone_no,
+  } = req.body;
+
+  try {
+    const userRow = await db.query(
+      "SELECT practitioner_id FROM firebase_users WHERE firebase_uid = $1",
+      [req.user.firebase_uid]
+    );
+    const prac_id = userRow.rows[0]?.practitioner_id;
+    if (!prac_id) {
+      return res.status(403).json({ success: false, error: "No practitioner profile found." });
+    }
+
+    // Verify ownership
+    const owned = await db.query(
+      "SELECT 1 FROM contact_details WHERE prac_id = $1 AND practice_id = $2",
+      [prac_id, practice_id]
+    );
+    if (owned.rows.length === 0) {
+      return res.status(403).json({ success: false, error: "Preset not found or access denied." });
+    }
+
+    // Handle is_default: clear others first if setting this as default
+    if (is_default === true) {
+      await db.query(
+        "UPDATE contact_details SET is_default = false WHERE prac_id = $1",
+        [prac_id]
+      );
+    }
+
+    // Update contact_details row
+    await db.query(`
+      UPDATE contact_details SET
+        preset_name           = COALESCE($1, preset_name),
+        is_default            = COALESCE($2, is_default),
+        is_searchable         = COALESCE($3, is_searchable),
+        practitioner_email    = COALESCE($4, practitioner_email),
+        practitioner_phone_no = COALESCE($5, practitioner_phone_no)
+      WHERE prac_id = $6 AND practice_id = $7
+    `, [
+      preset_name            ?? null,
+      is_default             ?? null,
+      is_searchable          ?? null,
+      practitioner_email     ?? null,
+      practitioner_phone_no  ?? null,
+      prac_id, practice_id,
+    ]);
+
+    // Update practice row with any changed fields
+    await db.query(`
+      UPDATE practice SET
+        practice_name  = COALESCE($1,  practice_name),
+        street_no      = COALESCE($2,  street_no),
+        street_name    = COALESCE($3,  street_name),
+        street_type    = COALESCE($4,  street_type),
+        unit_level     = COALESCE($5,  unit_level),
+        suburb         = COALESCE($6,  suburb),
+        state          = COALESCE($7,  state),
+        post_code      = COALESCE($8,  post_code),
+        phone_no       = COALESCE($9,  phone_no),
+        practice_email = COALESCE($10, practice_email),
+        fax            = COALESCE($11, fax),
+        address_line1  = COALESCE($12, address_line1),
+        address_line2  = COALESCE($13, address_line2)
+      WHERE practice_id = $14
+    `, [
+      practice_name  ?? null, street_no      ?? null, street_name  ?? null,
+      street_type    ?? null, unit_level      ?? null, suburb       ?? null,
+      state          ?? null, post_code       ?? null, phone_no     ?? null,
+      practice_email ?? null, fax             ?? null,
+      address_line1  ?? null, address_line2   ?? null,
+      practice_id,
+    ]);
+
+    const updated = await db.query(
+      presetSelectSql("WHERE c.prac_id = $1 AND c.practice_id = $2"),
+      [prac_id, practice_id]
+    );
+    res.json({ success: true, preset: updated.rows[0] });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// DELETE /api/firebase-auth/locations/:practice_id — delete a preset
+firebaseAuthRouter.delete("/locations/:practice_id", requireFirebaseAuth, async (req, res) => {
+  const practice_id = parseInt(req.params.practice_id);
+  try {
+    const userRow = await db.query(
+      "SELECT practitioner_id FROM firebase_users WHERE firebase_uid = $1",
+      [req.user.firebase_uid]
+    );
+    const prac_id = userRow.rows[0]?.practitioner_id;
+    if (!prac_id) {
+      return res.status(403).json({ success: false, error: "No practitioner profile found." });
+    }
+
+    // Verify ownership and get is_default status
+    const owned = await db.query(
+      "SELECT is_default FROM contact_details WHERE prac_id = $1 AND practice_id = $2",
+      [prac_id, practice_id]
+    );
+    if (owned.rows.length === 0) {
+      return res.status(403).json({ success: false, error: "Preset not found or access denied." });
+    }
+    const wasDefault = owned.rows[0].is_default;
+
+    // Delete the contact_details row (practice row is left intact)
+    await db.query(
+      "DELETE FROM contact_details WHERE prac_id = $1 AND practice_id = $2",
+      [prac_id, practice_id]
+    );
+
+    // If deleted row was the default, assign default to next available row
+    if (wasDefault) {
+      await db.query(`
+        UPDATE contact_details SET is_default = true
+        WHERE prac_id = $1
+          AND practice_id = (
+            SELECT practice_id FROM contact_details
+            WHERE prac_id = $1
+            ORDER BY preset_name ASC
+            LIMIT 1
+          )
+      `, [prac_id]);
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// PUT /api/firebase-auth/locations/:practice_id/set-default — make a preset the default
+firebaseAuthRouter.put("/locations/:practice_id/set-default", requireFirebaseAuth, async (req, res) => {
+  const practice_id = parseInt(req.params.practice_id);
+  try {
+    const userRow = await db.query(
+      "SELECT practitioner_id FROM firebase_users WHERE firebase_uid = $1",
+      [req.user.firebase_uid]
+    );
+    const prac_id = userRow.rows[0]?.practitioner_id;
+    if (!prac_id) {
+      return res.status(403).json({ success: false, error: "No practitioner profile found." });
+    }
+
+    const owned = await db.query(
+      "SELECT 1 FROM contact_details WHERE prac_id = $1 AND practice_id = $2",
+      [prac_id, practice_id]
+    );
+    if (owned.rows.length === 0) {
+      return res.status(403).json({ success: false, error: "Preset not found or access denied." });
+    }
+
+    // Clear all, then set the chosen one
+    await db.query("UPDATE contact_details SET is_default = false WHERE prac_id = $1", [prac_id]);
+    await db.query(
+      "UPDATE contact_details SET is_default = true WHERE prac_id = $1 AND practice_id = $2",
+      [prac_id, practice_id]
+    );
+
+    const result = await db.query(presetSelectSql("WHERE c.prac_id = $1"), [prac_id]);
+    res.json({ success: true, presets: result.rows });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// PUT /api/firebase-auth/locations/:practice_id/toggle-searchable — toggle is_searchable
+firebaseAuthRouter.put("/locations/:practice_id/toggle-searchable", requireFirebaseAuth, async (req, res) => {
+  const practice_id = parseInt(req.params.practice_id);
+  try {
+    const userRow = await db.query(
+      "SELECT practitioner_id FROM firebase_users WHERE firebase_uid = $1",
+      [req.user.firebase_uid]
+    );
+    const prac_id = userRow.rows[0]?.practitioner_id;
+    if (!prac_id) {
+      return res.status(403).json({ success: false, error: "No practitioner profile found." });
+    }
+
+    const owned = await db.query(
+      "SELECT 1 FROM contact_details WHERE prac_id = $1 AND practice_id = $2",
+      [prac_id, practice_id]
+    );
+    if (owned.rows.length === 0) {
+      return res.status(403).json({ success: false, error: "Preset not found or access denied." });
+    }
+
+    await db.query(`
+      UPDATE contact_details
+      SET is_searchable = NOT is_searchable
+      WHERE prac_id = $1 AND practice_id = $2
+    `, [prac_id, practice_id]);
+
+    const updated = await db.query(
+      presetSelectSql("WHERE c.prac_id = $1 AND c.practice_id = $2"),
+      [prac_id, practice_id]
+    );
+    res.json({ success: true, preset: updated.rows[0] });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// DELETE /api/firebase-auth/delete-account — permanently delete the authenticated user's account
+firebaseAuthRouter.delete("/delete-account", requireFirebaseAuth, async (req, res) => {
+  const firebase_uid = req.user.firebase_uid;
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+
+    // STEP A: Get user data
+    const userResult = await client.query(
+      "SELECT user_id, practitioner_id FROM firebase_users WHERE firebase_uid = $1",
+      [firebase_uid]
+    );
+    if (userResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ success: false, error: "User not found." });
+    }
+    const { practitioner_id } = userResult.rows[0];
+
+    // STEP B: Delete contact_details rows belonging to this user
+    if (practitioner_id) {
+      await client.query(
+        "DELETE FROM contact_details WHERE prac_id = $1 AND firebase_uid = $2",
+        [practitioner_id, firebase_uid]
+      );
+    }
+
+    // STEP C: Null out firebase_users.practitioner_id BEFORE deleting the practitioner row
+    // to avoid FK constraint violation (firebase_users_practitioner_id_fkey)
+    if (practitioner_id) {
+      await client.query(
+        "UPDATE firebase_users SET practitioner_id = NULL WHERE firebase_uid = $1",
+        [firebase_uid]
+      );
+    }
+
+    // STEP D: Delete practitioner row only if no other contact_details reference it
+    if (practitioner_id) {
+      const otherRefs = await client.query(
+        "SELECT 1 FROM contact_details WHERE prac_id = $1 LIMIT 1",
+        [practitioner_id]
+      );
+      if (otherRefs.rows.length === 0) {
+        await client.query("DELETE FROM practitioner WHERE prac_id = $1", [practitioner_id]);
+      }
+    }
+
+    // STEP E: Delete firebase_users row
+    await client.query("DELETE FROM firebase_users WHERE firebase_uid = $1", [firebase_uid]);
+
+    await client.query("COMMIT");
+    console.log(`[DELETE ACCOUNT] firebase_uid=${firebase_uid} deleted at ${new Date().toISOString()}`);
+    res.json({ success: true, message: "Account deleted successfully." });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("[DELETE ACCOUNT] Error:", error);
+    res.status(500).json({ success: false, error: error.message });
+  } finally {
+    client.release();
   }
 });
 

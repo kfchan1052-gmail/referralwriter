@@ -1,7 +1,7 @@
 "use client"
 
-import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useState, Suspense } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -41,23 +41,21 @@ function Field({
 }
 
 // ── Map Firebase error codes to human-readable messages ───────────────────────
-function firebaseErrorMessage(code: string): string {
+function firebaseErrorMessage(code: string, context: "signin" | "signup" = "signin"): string {
   switch (code) {
     case "auth/user-not-found":
-    case "auth/invalid-credential":
-      return "No account found with this email address."
-    case "auth/wrong-password":
-      return "Incorrect password. Please try again."
-    case "auth/email-already-in-use":
-      return "An account with this email already exists. Please sign in."
-    case "auth/weak-password":
-      return "Password must be at least 6 characters."
     case "auth/invalid-email":
-      return "Please enter a valid email address."
+      return "No account associated with this email. Sign up today!"
+    case "auth/wrong-password":
+    case "auth/invalid-credential":
     case "auth/too-many-requests":
-      return "Too many failed attempts. Please wait a moment and try again."
+      return "Invalid account details"
+    case "auth/email-already-in-use":
+      return context === "signup" ? "An account with this email already exists" : "Invalid account details"
+    case "auth/weak-password":
+      return "Password must be at least 6 characters"
     default:
-      return "An error occurred. Please try again."
+      return "Invalid account details"
   }
 }
 
@@ -244,7 +242,7 @@ function SignUpPanel({ onSwitch }: { onSwitch: () => void }) {
         try { await deleteUser(firebaseUser) } catch { /* best effort */ }
       }
       const authErr = err as AuthError
-      setError(firebaseErrorMessage(authErr.code || ""))
+      setError(firebaseErrorMessage(authErr.code || "", "signup"))
     } finally {
       setLoading(false)
     }
@@ -344,6 +342,16 @@ function SignUpPanel({ onSwitch }: { onSwitch: () => void }) {
 }
 
 // ── Page ──────────────────────────────────────────────────────────────────────
+function DeletedBanner() {
+  const searchParams = useSearchParams()
+  if (!searchParams.get("deleted")) return null
+  return (
+    <div className="rounded-lg bg-green-50 border border-green-200 px-4 py-3 text-xs text-green-700 mb-4">
+      Your account has been successfully deleted.
+    </div>
+  )
+}
+
 export default function FirebaseLoginPage() {
   const [mode, setMode] = useState<"signin" | "signup">("signin")
 
@@ -404,6 +412,9 @@ export default function FirebaseLoginPage() {
             <h1 className="text-lg font-semibold text-slate-800">ReferralWriter AI</h1>
           </div>
 
+          <Suspense>
+            <DeletedBanner />
+          </Suspense>
           {mode === "signin"
             ? <SignInPanel onSwitch={() => setMode("signup")} />
             : <SignUpPanel onSwitch={() => setMode("signin")} />

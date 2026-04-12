@@ -21,10 +21,11 @@ import {
   Search,
   Pencil,
   ImagePlus,
-  X,
   Trash2,
   ChevronDown,
   ChevronUp,
+  Sparkles,
+  Loader2,
 } from "lucide-react"
 
 import { SignaturePad } from "@/components/signature-pad"
@@ -32,58 +33,13 @@ import { GlobalDictationPopup, type ParsedFields } from "@/components/global-dic
 import { SenderSearchDialog, type SenderSearchInitial } from "@/components/sender-search-dialog"
 import { API_URL } from "@/lib/config"
 import { fetchWithAuth } from "@/lib/api"
+import { firebaseAuth } from "@/lib/firebase"
 
 import { useRef, useState, useEffect } from "react"
 import { SpeechRecognition, SpeechRecognitionEvent } from "types/speech-recognition" // Assuming SpeechRecognition and SpeechRecognitionEvent are declared in a types file
-import { SenderConfirmDialog, type SenderCandidate } from "@/components/sender-confirm-dialog"
-import { type User } from "@/components/login-page"
-const SAVED_SENDERS = [
-  {
-    id: "chan-adelaide-tooth",
-    label: "Andrew Chan - Adelaide Tooth Removals",
-    salutation: "Dr",
-    firstName: "Andrew",
-    lastName: "Chan",
-    postNominals: "BDS MD FRACDS",
-    speciality: "Dentist / Medical Doctor",
-    clinicName: "Adelaide Tooth Removals & Dental Implants",
-    addressLine1: "480 Specialist Centre",
-    addressLine2: "480 North East Rd, Windsor Gardens, SA 5082",
-    phone: "(08) 8164 5546",
-    email: "adelaidetoothremovals@gmail.com",
-    providerNumber: "419780XK",
-  },
-  {
-    id: "chan-royal-adelaide",
-    label: "Andrew Chan - Royal Adelaide Hospital",
-    salutation: "Dr",
-    firstName: "Andrew",
-    lastName: "Chan",
-    postNominals: "BDS MD FRACDS",
-    speciality: "Dentist / Medical Doctor",
-    clinicName: "Royal Adelaide Hospital, Oral & Maxillofacial Surgery Department",
-    addressLine1: "Royal Adelaide Hospital, Oral & Maxillofacial Surgery Department",
-    addressLine2: "200 South Terrace, Adelaide, SA, 5000",
-    phone: "",
-    email: "andrew.chan@rah.sa.gov.au",
-    providerNumber: "419780XK",
-  },
-  {
-    id: "chan-health-partners",
-    label: "Andrew Chan - Health Partners, Modbury",
-    salutation: "Dr",
-    firstName: "Andrew",
-    lastName: "Chan",
-    postNominals: "BDS MD FRACDS",
-    speciality: "Dentist / Medical Doctor",
-    clinicName: "Health Partners Modbury",
-    addressLine1: "Health Partners, Modbury",
-    addressLine2: "56 Landers Rd, Modbury, SA 5087",
-    phone: "",
-    email: "admin@healthpartners.modbury.com.au",
-    providerNumber: "419780XK",
-  },
-]
+
+import { PresetModal } from "@/components/preset-modal"
+import { type LocationPreset, presetLabel } from "@/lib/presets"
 
 const SAVED_RECIPIENTS = [
   {
@@ -124,7 +80,7 @@ const SAVED_RECIPIENTS = [
   },
 ]
 
-export function ControlPanel({ user }: { user?: User }) {
+export function ControlPanel() {
   const { data, updateField } = useLetterData()
   const [showDictationPopup, setShowDictationPopup] = useState(false)
   const [isDictatingBody, setIsDictatingBody] = useState(false)
@@ -142,18 +98,95 @@ export function ControlPanel({ user }: { user?: User }) {
 
   // ── Collapsible section states ──────────────────────────────────────────
   const [openSender, setOpenSender]           = useState(false)
-  const [openPresets, setOpenPresets]         = useState(false)
   const [openDate, setOpenDate]               = useState(false)
   const [openRecipient, setOpenRecipient]     = useState(false)
   const [openPatient, setOpenPatient]         = useState(false)
   const [openBody, setOpenBody]               = useState(true)
   const [signatureMode, setSignatureMode]     = useState<"image" | "draw">("image")
-  const [savedSignatureDataUrl, setSavedSignatureDataUrl] = useState<string>(user?.signature_image || "")
+  const [savedSignatureDataUrl, setSavedSignatureDataUrl] = useState<string>("")
   const [isSavingSignature, setIsSavingSignature] = useState(false)
+  const [isPolishingBody, setIsPolishingBody] = useState(false)
 
   const recognitionRef = useRef<SpeechRecognition | null>(null)
   const bodyRecognitionRef = useRef<SpeechRecognition | null>(null)
   const confirmedBodyRef = useRef<string>("")
+
+  // ── Location presets ────────────────────────────────────────────────────────
+  const [presets, setPresets]               = useState<LocationPreset[]>([])
+  const [selectedPracticeId, setSelectedPracticeId] = useState<number | null>(null)
+  const [presetModalOpen, setPresetModalOpen] = useState(false)
+
+  // On mount: wait for Firebase auth, then load profile + presets in parallel
+  useEffect(() => {
+    let cancelled = false
+    async function init() {
+      try {
+        await firebaseAuth.authStateReady()
+        const firebaseUser = firebaseAuth.currentUser
+        if (!firebaseUser || cancelled) return
+
+        const token = await firebaseUser.getIdToken()
+        const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` }
+
+        // Fetch profile and presets in parallel
+        const [profileRes, presetsRes] = await Promise.all([
+          fetch(`${API_URL}/api/firebase-auth/me`, { headers }),
+          fetch(`${API_URL}/api/firebase-auth/locations`, { headers }),
+        ])
+        const [profileJson, presetsJson] = await Promise.all([
+          profileRes.json(),
+          presetsRes.json(),
+        ])
+
+        if (cancelled) return
+
+        // Populate sender personal fields
+        if (profileJson.success) {
+          const u = profileJson.user
+          updateField("senderSalutation",     u.salutation       || "")
+          updateField("senderFirstName",      u.first_name       || "")
+          updateField("senderLastName",       u.last_name        || "")
+          updateField("senderPostNominals",   u.post_nominals    || "")
+          updateField("senderSpeciality",     u.speciality       || "")
+          updateField("senderAhpraNumber",    u.ahpra_number     || "")
+          updateField("senderProviderNumber", u.provider_number  || "")
+          if (u.signature_image) {
+            updateField("signatureImage", u.signature_image)
+            setSavedSignatureDataUrl(u.signature_image)
+          }
+        }
+
+        // Populate presets and auto-select default location
+        if (presetsJson.success) {
+          const list: LocationPreset[] = presetsJson.presets || []
+          setPresets(list)
+          const def = list.find(p => p.is_default) || list[0] || null
+          if (def && !cancelled) {
+            setSelectedPracticeId(def.practice_id)
+            applyPreset(def)
+          }
+        }
+      } catch { /* silently ignore */ }
+    }
+    init()
+    return () => { cancelled = true }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function applyPreset(p: LocationPreset) {
+    updateField("senderClinicName",    p.practice_name        || "")
+    updateField("senderAddressLine1",  p.address_line1 || [p.unit_level, p.street_no, p.street_name, p.street_type].filter(Boolean).join(" ") || "")
+    updateField("senderAddressLine2",  p.address_line2 || [p.suburb, p.state, p.post_code].filter(Boolean).join(" ") || "")
+    updateField("senderPhone",         p.phone_no || p.practitioner_phone_no || "")
+    updateField("senderEmail",         p.practice_email || p.practitioner_email || "")
+  }
+
+  function handlePresetChange(practiceIdStr: string) {
+    const id = parseInt(practiceIdStr)
+    const preset = presets.find(p => p.practice_id === id)
+    if (!preset) return
+    setSelectedPracticeId(id)
+    applyPreset(preset)
+  }
 
 
   function handleClearPatient() {
@@ -166,6 +199,32 @@ export function ControlPanel({ user }: { user?: User }) {
 
   function handleClearBody() {
     updateField("body", "")
+  }
+
+  async function handlePolishBody(textOverride?: string) {
+    const text = (textOverride ?? data.body).trim()
+    if (!text) return
+    setIsPolishingBody(true)
+    try {
+      await firebaseAuth.authStateReady()
+      const token = await firebaseAuth.currentUser?.getIdToken()
+      const res = await fetch(`${API_URL}/api/ai/polish`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ text }),
+      })
+      const json = await res.json()
+      if (json.success && json.polished) {
+        updateField("body", json.polished)
+      }
+    } catch {
+      // silently ignore polish errors
+    } finally {
+      setIsPolishingBody(false)
+    }
   }
 
   async function handleSaveSignature() {
@@ -224,17 +283,6 @@ export function ControlPanel({ user }: { user?: User }) {
     updateField("recipientEmail", result.practitioner_email || "")
   }
 
-
-  function selectSender(senderId: string) {
-    const sender = SAVED_SENDERS.find((s) => s.id === senderId)
-    if (!sender) return
-    updateField("senderClinicName", sender.clinicName)
-    updateField("senderAddressLine1", sender.addressLine1)
-    updateField("senderAddressLine2", sender.addressLine2)
-    updateField("senderPhone", sender.phone)
-    updateField("senderEmail", sender.email)
-    updateField("senderProviderNumber", sender.providerNumber)
-  }
 
   function selectRecipient(recipientId: string) {
     const recipient = SAVED_RECIPIENTS.find((r) => r.id === recipientId)
@@ -317,6 +365,11 @@ export function ControlPanel({ user }: { user?: User }) {
       console.log("[BodyDictation] onend fired — isDictatingBody will be reset")
       setIsDictatingBody(false)
       bodyRecognitionRef.current = null
+      // Auto-polish after dictation completes
+      const finalText = confirmedBodyRef.current.trim()
+      if (finalText) {
+        handlePolishBody(finalText)
+      }
     }
 
     try {
@@ -439,14 +492,17 @@ export function ControlPanel({ user }: { user?: User }) {
                 {openSender ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
               </div>
             </button>
-            {!openSender && user && (
+            {!openSender && (
               <button className="w-full text-left mt-1" onClick={() => setOpenSender(true)}>
                 <p className="text-sm font-medium text-foreground leading-snug">
-                  {[user.salutation, user.first_name, user.last_name].filter(Boolean).join(" ")}
-                  {user.post_nominals ? ` ${user.post_nominals}` : ""}
+                  {[data.senderSalutation, data.senderFirstName, data.senderLastName].filter(Boolean).join(" ")}
+                  {data.senderPostNominals ? ` ${data.senderPostNominals}` : ""}
+                  {data.senderSpeciality ? ` — ${data.senderSpeciality}` : ""}
                 </p>
-                {user.speciality && (
-                  <p className="text-xs text-muted-foreground">{user.speciality}</p>
+                {selectedPracticeId && presets.find(p => p.practice_id === selectedPracticeId) && (
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {presetLabel(presets.find(p => p.practice_id === selectedPracticeId)!)}
+                  </p>
                 )}
               </button>
             )}
@@ -581,94 +637,80 @@ export function ControlPanel({ user }: { user?: User }) {
                   </>
                 )}
               </div>
-            </div>
-            }
-          </section>
 
-          <Separator />
+              <Separator />
 
-          {/* Sender Presets */}
-          <section>
-            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenPresets(o => !o)}>
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Sender Practice Location</Label>
-              <div className="flex items-center gap-1">
-                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => e.stopPropagation()}>
-                  <Pencil className="mr-1 h-3 w-3" />
-                  <span className="text-xs">Add/Edit</span>
-                </Button>
-                {openPresets ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
-              </div>
-            </button>
-            {openPresets && <div className="flex flex-col gap-2 mt-2">
+              {/* Practice Location subsection */}
               <div>
-                <Label className="text-xs text-muted-foreground">Select Sender Preset</Label>
-                <Select defaultValue="chan-adelaide-tooth" onValueChange={selectSender}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Choose a sender preset" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SAVED_SENDERS.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {s.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Practice Location</Label>
+                <div className="flex items-center gap-2 mt-1">
+                  <Select
+                    value={selectedPracticeId?.toString() ?? ""}
+                    onValueChange={handlePresetChange}
+                  >
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder={presets.length === 0 ? "No locations saved" : "Choose a location"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {presets.map(p => (
+                        <SelectItem key={p.practice_id} value={p.practice_id.toString()}>
+                          {presetLabel(p)}{p.is_default ? " ★" : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    variant="ghost" size="sm" className="h-8 px-2 flex-shrink-0"
+                    onClick={() => setPresetModalOpen(true)}
+                  >
+                    <Pencil className="mr-1 h-3 w-3" />
+                    <span className="text-xs">Add New</span>
+                  </Button>
+                </div>
               </div>
+
               <div>
-                <Label htmlFor="senderClinicName" className="text-xs text-muted-foreground">Clinic Name / Department Name</Label>
-                <Input
-                  id="senderClinicName"
-                  value={data.senderClinicName}
-                  onChange={(e) => updateField("senderClinicName", e.target.value)}
-                  placeholder="Clinic name"
-                />
+                <Label htmlFor="senderClinicName" className="text-xs text-muted-foreground">Clinic Name</Label>
+                <Input id="senderClinicName" value={data.senderClinicName}
+                  onChange={e => updateField("senderClinicName", e.target.value)} placeholder="Clinic name" />
               </div>
               <div>
-                <Label htmlFor="senderAddressLine1" className="text-xs text-muted-foreground">Clinic Address Line 1</Label>
-                <Input
-                  id="senderAddressLine1"
-                  value={data.senderAddressLine1}
-                  onChange={(e) => updateField("senderAddressLine1", e.target.value)}
-                  placeholder="Address line 1"
-                />
+                <Label htmlFor="senderAddressLine1" className="text-xs text-muted-foreground">Address Line 1</Label>
+                <Input id="senderAddressLine1" value={data.senderAddressLine1}
+                  onChange={e => updateField("senderAddressLine1", e.target.value)} placeholder="Address line 1" />
               </div>
               <div>
-                <Label htmlFor="senderAddressLine2" className="text-xs text-muted-foreground">Clinic Address Line 2</Label>
-                <Input
-                  id="senderAddressLine2"
-                  value={data.senderAddressLine2}
-                  onChange={(e) => updateField("senderAddressLine2", e.target.value)}
-                  placeholder="Address line 2"
-                />
+                <Label htmlFor="senderAddressLine2" className="text-xs text-muted-foreground">Address Line 2</Label>
+                <Input id="senderAddressLine2" value={data.senderAddressLine2}
+                  onChange={e => updateField("senderAddressLine2", e.target.value)} placeholder="Address line 2" />
               </div>
               <div>
                 <Label htmlFor="senderPhone" className="text-xs text-muted-foreground">Phone</Label>
-                <Input
-                  id="senderPhone"
-                  value={data.senderPhone}
-                  onChange={(e) => updateField("senderPhone", e.target.value)}
-                  placeholder="Phone number"
-                />
+                <Input id="senderPhone" value={data.senderPhone}
+                  onChange={e => updateField("senderPhone", e.target.value)} placeholder="Phone number" />
               </div>
               <div>
                 <Label htmlFor="senderEmail" className="text-xs text-muted-foreground">Email</Label>
-                <Input
-                  id="senderEmail"
-                  value={data.senderEmail}
-                  onChange={(e) => updateField("senderEmail", e.target.value)}
-                  placeholder="Email address"
-                />
+                <Input id="senderEmail" value={data.senderEmail}
+                  onChange={e => updateField("senderEmail", e.target.value)} placeholder="Email address" />
               </div>
               <div>
                 <Label htmlFor="senderProviderNumber" className="text-xs text-muted-foreground">Provider Number</Label>
-                <Input
-                  id="senderProviderNumber"
-                  value={data.senderProviderNumber}
-                  onChange={(e) => updateField("senderProviderNumber", e.target.value)}
-                  placeholder="Provider number"
-                />
+                <Input id="senderProviderNumber" value={data.senderProviderNumber}
+                  onChange={e => updateField("senderProviderNumber", e.target.value)} placeholder="Provider number" />
               </div>
+
+              <PresetModal
+                open={presetModalOpen}
+                preset={null}
+                onClose={() => setPresetModalOpen(false)}
+                onSuccess={(newPreset) => {
+                  setPresetModalOpen(false)
+                  setPresets(prev => [...prev, newPreset])
+                  setSelectedPracticeId(newPreset.practice_id)
+                  applyPreset(newPreset)
+                }}
+              />
             </div>
             }
           </section>
@@ -1046,6 +1088,15 @@ export function ControlPanel({ user }: { user?: User }) {
                   {isDictatingBody
                     ? <><span className="mr-1.5 h-2 w-2 rounded-full bg-white animate-pulse inline-block" /><span className="text-xs">Listening…</span></>
                     : <><Mic className="mr-1 h-3 w-3" /><span className="text-xs">Dictate</span></>
+                  }
+                </Button>
+                <Button variant="ghost" size="sm" className="h-6 px-2 text-violet-600 hover:text-violet-700 hover:bg-violet-50"
+                  onClick={e => { e.stopPropagation(); handlePolishBody() }}
+                  disabled={isPolishingBody || isDictatingBody}
+                  title="Polish body text with AI">
+                  {isPolishingBody
+                    ? <><Loader2 className="mr-1 h-3 w-3 animate-spin" /><span className="text-xs">Polishing…</span></>
+                    : <><Sparkles className="mr-1 h-3 w-3" /><span className="text-xs">Polish</span></>
                   }
                 </Button>
                 <Button variant="ghost" size="sm" className="h-6 px-2 text-muted-foreground hover:text-destructive"

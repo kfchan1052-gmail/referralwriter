@@ -1,25 +1,35 @@
 "use client"
 
 import { useSearchParams, useRouter } from "next/navigation"
-import { Suspense, useState, useEffect } from "react"
+import { Suspense, useState, useEffect, useCallback } from "react"
 import {
   reauthenticateWithCredential,
   EmailAuthProvider,
   updatePassword,
   updateProfile,
   verifyBeforeUpdateEmail,
+  deleteUser,
+  signOut,
   type AuthError,
 } from "firebase/auth"
 import { firebaseAuth } from "@/lib/firebase"
 import { fetchWithAuth } from "@/lib/api"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ArrowLeft, User, CreditCard, ChevronDown, ChevronUp, Eye, EyeOff } from "lucide-react"
+import { Switch } from "@/components/ui/switch"
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { ArrowLeft, User, CreditCard, ChevronDown, ChevronUp, Eye, EyeOff, MapPin, Star, Pencil, Trash2, Plus } from "lucide-react"
 import { API_URL } from "@/lib/config"
+import { PresetModal } from "@/components/preset-modal"
+import { type LocationPreset, fetchPresets, presetAddress, presetLabel } from "@/lib/presets"
 
 const SALUTATIONS = ["Dr", "Mr", "Mrs", "Ms", "Prof", "A/Prof"]
 
@@ -110,6 +120,8 @@ function PasswordInput({ id, value, onChange, placeholder, onEnter }: {
 
 // ── User Settings Tab ─────────────────────────────────────────────────────────
 function UserSettingsTab() {
+  const router = useRouter()
+
   // ── Profile fields ──────────────────────────────────────────────────────────
   const [salutation, setSalutation]     = useState("")
   const [firstName, setFirstName]       = useState("")
@@ -149,15 +161,29 @@ function UserSettingsTab() {
   const [emailError, setEmailError]     = useState("")
   const [emailSentTo, setEmailSentTo]   = useState("")
 
+  // ── Delete account ──────────────────────────────────────────────────────────
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [deleteEmailInput, setDeleteEmailInput] = useState("")
+  const [deletePassword, setDeletePassword]     = useState("")
+  const [deleteStatus, setDeleteStatus]         = useState<"idle" | "deleting" | "error">("idle")
+  const [deleteError, setDeleteError]           = useState("")
+
   // ── Load profile ────────────────────────────────────────────────────────────
   useEffect(() => {
-    async function loadUser() {
-      const firebaseUser = firebaseAuth.currentUser
-      if (!firebaseUser) { setLoading(false); return }
+    let cancelled = false
+    async function loadProfile() {
       try {
-        const res = await fetchWithAuth(`${API_URL}/api/firebase-auth/me`)
+        // Wait for Firebase to restore auth state (handles page refresh correctly)
+        await firebaseAuth.authStateReady()
+        const firebaseUser = firebaseAuth.currentUser
+        if (!firebaseUser || cancelled) { setLoading(false); return }
+
+        const token = await firebaseUser.getIdToken()
+        const res = await fetch(`${API_URL}/api/firebase-auth/me`, {
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        })
         const data = await res.json()
-        if (data.success) {
+        if (data.success && !cancelled) {
           const u = data.user
           setSalutation(u.salutation        || "")
           setFirstName(u.first_name         || "")
@@ -177,20 +203,22 @@ function UserSettingsTab() {
           const firebaseEmail = firebaseUser.email || ""
           const localEmail = u.email || ""
           if (firebaseEmail && firebaseEmail !== localEmail) {
-            await fetchWithAuth(`${API_URL}/api/firebase-auth/update-profile`, {
+            const syncRes = await fetch(`${API_URL}/api/firebase-auth/update-profile`, {
               method: "PUT",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
               body: JSON.stringify({ email: firebaseEmail }),
             })
-            setCurrentEmail(firebaseEmail)
+            if (!cancelled && syncRes.ok) setCurrentEmail(firebaseEmail)
           } else {
-            setCurrentEmail(localEmail || firebaseEmail)
+            if (!cancelled) setCurrentEmail(localEmail || firebaseEmail)
           }
         }
-      } finally {
-        setLoading(false)
+      } catch { /* ignore */ } finally {
+        if (!cancelled) setLoading(false)
       }
     }
-    loadUser()
+    loadProfile()
+    return () => { cancelled = true }
   }, [])
 
   // ── Save profile ────────────────────────────────────────────────────────────
@@ -285,6 +313,42 @@ function UserSettingsTab() {
     } catch (err) {
       const authErr = err as AuthError
       setEmailStatus("error"); setEmailError(firebaseAuthError(authErr.code))
+    }
+  }
+
+  // ── Delete account ──────────────────────────────────────────────────────────
+  async function handleDeleteAccount() {
+    const firebaseUser = firebaseAuth.currentUser
+    if (!firebaseUser || !firebaseUser.email) {
+      setDeleteStatus("error"); setDeleteError("No authenticated user found."); return
+    }
+    if (deleteEmailInput !== currentEmail) {
+      setDeleteStatus("error"); setDeleteError("Email does not match."); return
+    }
+    if (!deletePassword) {
+      setDeleteStatus("error"); setDeleteError("Please enter your password."); return
+    }
+    setDeleteStatus("deleting"); setDeleteError("")
+    try {
+      // Re-authenticate first
+      const credential = EmailAuthProvider.credential(firebaseUser.email, deletePassword)
+      await reauthenticateWithCredential(firebaseUser, credential)
+
+      // Delete backend data
+      const res = await fetchWithAuth(`${API_URL}/api/firebase-auth/delete-account`, { method: "DELETE" })
+      const result = await res.json()
+      if (!result.success) {
+        setDeleteStatus("error"); setDeleteError(result.error || "Failed to delete account."); return
+      }
+
+      // Delete Firebase Auth user, then sign out and redirect
+      await deleteUser(firebaseUser)
+      await signOut(firebaseAuth)
+      router.push("/firebase-login?deleted=1")
+    } catch (err) {
+      const authErr = err as AuthError
+      setDeleteStatus("error")
+      setDeleteError(firebaseAuthError(authErr.code) || "An error occurred. Please try again.")
     }
   }
 
@@ -462,6 +526,279 @@ function UserSettingsTab() {
         </div>
       </CollapsibleSection>
 
+      {/* ── Danger Zone ───────────────────────────────────────────────────── */}
+      <div className="rounded-lg border border-red-200 bg-red-50/50 p-6 flex flex-col gap-3">
+        <div>
+          <h3 className="text-sm font-semibold text-red-600">Danger Zone</h3>
+          <p className="text-xs text-red-500/80 mt-0.5">
+            Irreversible actions that permanently affect your account.
+          </p>
+        </div>
+        <Separator className="bg-red-200" />
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-foreground">Delete My Account</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Permanently delete your account, profile and all practice locations.
+            </p>
+          </div>
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={() => {
+              setDeleteEmailInput("")
+              setDeletePassword("")
+              setDeleteStatus("idle")
+              setDeleteError("")
+              setDeleteDialogOpen(true)
+            }}
+          >
+            Delete My Account
+          </Button>
+        </div>
+      </div>
+
+      {/* ── Delete Account Dialog ─────────────────────────────────────────── */}
+      <Dialog open={deleteDialogOpen} onOpenChange={v => { if (!v) setDeleteDialogOpen(false) }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base text-red-600">Delete Account</DialogTitle>
+          </DialogHeader>
+
+          <div className="flex flex-col gap-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              This action is permanent and cannot be undone. All your data including your
+              profile, practice locations and presets will be permanently deleted.
+            </p>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="deleteEmailConfirm" className="text-xs">
+                Type your email address to confirm
+              </Label>
+              <Input
+                id="deleteEmailConfirm"
+                type="email"
+                value={deleteEmailInput}
+                onChange={e => setDeleteEmailInput(e.target.value)}
+                placeholder={currentEmail || "your@email.com"}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="deletePassword" className="text-xs">
+                Enter your password to confirm account deletion
+              </Label>
+              <PasswordInput
+                id="deletePassword"
+                value={deletePassword}
+                onChange={setDeletePassword}
+                placeholder="Your current password"
+              />
+            </div>
+
+            {deleteStatus === "error" && (
+              <p className="text-xs text-red-500">{deleteError}</p>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setDeleteDialogOpen(false)}
+              disabled={deleteStatus === "deleting"}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={
+                deleteStatus === "deleting" ||
+                deleteEmailInput !== currentEmail ||
+                !deletePassword
+              }
+              onClick={handleDeleteAccount}
+            >
+              {deleteStatus === "deleting" ? "Deleting…" : "Permanently Delete My Account"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+    </div>
+  )
+}
+
+// ── Information Presets Tab ───────────────────────────────────────────────────
+function PresetsTab() {
+  const [presets, setPresets]               = useState<LocationPreset[]>([])
+  const [loading, setLoading]               = useState(true)
+  const [modalOpen, setModalOpen]           = useState(false)
+  const [editingPreset, setEditingPreset]   = useState<LocationPreset | null>(null)
+  const [deleteTarget, setDeleteTarget]     = useState<LocationPreset | null>(null)
+  const [searchableConfirm, setSearchableConfirm] = useState<LocationPreset | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try { setPresets(await fetchPresets()) } finally { setLoading(false) }
+  }, [])
+  useEffect(() => { load() }, [load])
+
+  async function handleSetDefault(p: LocationPreset) {
+    await fetchWithAuth(`${API_URL}/api/firebase-auth/locations/${p.practice_id}/set-default`, { method: "PUT" })
+    load()
+  }
+
+  async function handleDelete(p: LocationPreset) {
+    await fetchWithAuth(`${API_URL}/api/firebase-auth/locations/${p.practice_id}`, { method: "DELETE" })
+    setDeleteTarget(null)
+    load()
+  }
+
+  async function handleToggleSearchable(p: LocationPreset) {
+    if (!p.is_searchable) {
+      // Turning ON → show confirmation first
+      setSearchableConfirm(p)
+      return
+    }
+    // Turning OFF → toggle immediately
+    await fetchWithAuth(
+      `${API_URL}/api/firebase-auth/locations/${p.practice_id}/toggle-searchable`,
+      { method: "PUT" }
+    )
+    load()
+  }
+
+  async function confirmSearchable() {
+    if (!searchableConfirm) return
+    await fetchWithAuth(
+      `${API_URL}/api/firebase-auth/locations/${searchableConfirm.practice_id}/toggle-searchable`,
+      { method: "PUT" }
+    )
+    setSearchableConfirm(null)
+    load()
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Header row */}
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-muted-foreground">
+          {presets.length === 0
+            ? "No practice locations saved yet."
+            : `${presets.length} location${presets.length !== 1 ? "s" : ""}`}
+        </p>
+        <Button size="sm" onClick={() => { setEditingPreset(null); setModalOpen(true) }}>
+          <Plus className="mr-1.5 h-3.5 w-3.5" />
+          Add New Location
+        </Button>
+      </div>
+
+      {/* Presets list */}
+      {presets.length > 0 && (
+        <div className="flex flex-col gap-2">
+          {presets.map(p => (
+            <div key={p.practice_id} className={`rounded-lg border bg-card p-4 flex flex-col gap-2 ${p.is_default ? "border-primary/40 bg-primary/5" : "border-border"}`}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    {p.is_default && <Star className="h-3 w-3 text-primary fill-primary flex-shrink-0" />}
+                    <span className="text-sm font-semibold text-foreground truncate">{presetLabel(p)}</span>
+                  </div>
+                  {presetAddress(p) && (
+                    <span className="text-xs text-muted-foreground">{presetAddress(p)}</span>
+                  )}
+                  {(p.phone_no || p.practitioner_phone_no) && (
+                    <span className="text-xs text-muted-foreground">
+                      {p.phone_no || p.practitioner_phone_no}
+                    </span>
+                  )}
+                </div>
+                {/* Action buttons */}
+                <div className="flex items-center gap-1 flex-shrink-0">
+                  {!p.is_default && (
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => handleSetDefault(p)}>
+                      Set Default
+                    </Button>
+                  )}
+                  <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => { setEditingPreset(p); setModalOpen(true) }}>
+                    <Pencil className="h-3 w-3" />
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-red-500 hover:text-red-600" onClick={() => setDeleteTarget(p)}>
+                    <Trash2 className="h-3 w-3" />
+                  </Button>
+                </div>
+              </div>
+
+              {/* Searchable toggle */}
+              <div className="flex items-center justify-between pt-1 border-t border-border">
+                <span className="text-xs text-muted-foreground">
+                  {p.is_searchable ? "Visible in recipient search" : "Hidden from recipient search"}
+                </span>
+                <Switch
+                  checked={p.is_searchable}
+                  onCheckedChange={() => handleToggleSearchable(p)}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Add / Edit Modal */}
+      <PresetModal
+        open={modalOpen}
+        preset={editingPreset}
+        onClose={() => setModalOpen(false)}
+        onSuccess={() => { setModalOpen(false); load() }}
+      />
+
+      {/* Delete confirm */}
+      <AlertDialog open={!!deleteTarget} onOpenChange={v => { if (!v) setDeleteTarget(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this location?</AlertDialogTitle>
+            <AlertDialogDescription>
+              &ldquo;{deleteTarget ? presetLabel(deleteTarget) : ""}&rdquo; will be removed from your locations.
+              This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-500 hover:bg-red-600"
+              onClick={() => deleteTarget && handleDelete(deleteTarget)}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Searchable confirm */}
+      <AlertDialog open={!!searchableConfirm} onOpenChange={v => { if (!v) setSearchableConfirm(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Make this location searchable?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will make your practice details visible to all ReferralWriter users in recipient search.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmSearchable}>Confirm</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
@@ -489,7 +826,10 @@ function SubscriptionTab() {
 function SettingsContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
-  const activeTab = searchParams.get("tab") === "subscription" ? "subscription" : "user-settings"
+  const tab = searchParams.get("tab")
+  const activeTab = tab === "subscription" ? "subscription"
+    : (tab === "presets" || tab === "information-presets") ? "presets"
+    : "user-settings"
 
   return (
     <div className="min-h-screen bg-background">
@@ -518,6 +858,10 @@ function SettingsContent() {
               <User className="h-3.5 w-3.5" />
               User Settings
             </TabsTrigger>
+            <TabsTrigger value="presets" className="flex items-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5" />
+              Information Presets
+            </TabsTrigger>
             <TabsTrigger value="subscription" className="flex items-center gap-1.5">
               <CreditCard className="h-3.5 w-3.5" />
               Subscription
@@ -526,6 +870,10 @@ function SettingsContent() {
 
           <TabsContent value="user-settings">
             <UserSettingsTab />
+          </TabsContent>
+
+          <TabsContent value="presets">
+            <PresetsTab />
           </TabsContent>
 
           <TabsContent value="subscription">

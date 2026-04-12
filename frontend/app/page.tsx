@@ -36,6 +36,11 @@ export default function Home() {
         const res = await fetchWithAuth(`${API_URL}/api/firebase-auth/profile/${firebaseUser.uid}`)
         const data = await res.json()
         if (data.success) {
+          // Redirect to onboarding only if not complete AND user hasn't explicitly skipped
+          if (!data.user.onboarding_complete && localStorage.getItem("onboarding_skipped") !== "true") {
+            router.push("/onboarding")
+            return
+          }
           setUser(data.user)
         } else {
           // Profile not found — redirect to login
@@ -128,6 +133,9 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
                 <DropdownMenuItem onClick={() => router.push("/settings?tab=user-settings")}>
                   User Settings
                 </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => router.push("/settings?tab=information-presets")}>
+                  Information Presets
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => router.push("/settings?tab=subscription")}>
                   Subscription
                 </DropdownMenuItem>
@@ -155,7 +163,7 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
           style={{ width: controlPanelOpen ? "510px" : "0px" }}
         >
           <div className="w-[510px] h-full overflow-hidden">
-            <ControlPanel user={user} />
+            <ControlPanel />
           </div>
         </div>
 
