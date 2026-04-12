@@ -1,39 +1,57 @@
 "use client"
 
 import { useRef, useState, useEffect, useCallback } from "react"
+import { useRouter } from "next/navigation"
+import { onAuthStateChanged, signOut } from "firebase/auth"
+import { firebaseAuth } from "@/lib/firebase"
+import { fetchWithAuth } from "@/lib/api"
 import { LetterProvider } from "@/lib/letter-context"
 import { ControlPanel } from "@/components/control-panel"
 import { LetterDraftPanel, type LetterDraftPanelRef } from "@/components/letter-draft-panel"
 import { ThumbnailsPanel } from "@/components/thumbnails-panel"
 import { EmailLetterPanel, type EmailLetterPanelRef } from "@/components/email-letter-panel"
-import { LoginPage, type User } from "@/components/login-page"
 import { AdminPanel } from "@/components/admin-panel"
+import { type User } from "@/components/login-page"
 import { Button } from "@/components/ui/button"
 import { LogOut, Users, Loader2, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Settings } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { useRouter } from "next/navigation"
 import { ScreenshotFile } from "@/components/screenshot-panel"
-
 import { API_URL } from "@/lib/config"
 
 export default function Home() {
   const [user, setUser] = useState<User | null>(null)
   const [checking, setChecking] = useState(true)
+  const router = useRouter()
 
   useEffect(() => {
-    async function checkSession() {
+    const unsubscribe = onAuthStateChanged(firebaseAuth, async (firebaseUser) => {
+      if (!firebaseUser) {
+        setUser(null)
+        setChecking(false)
+        router.push("/firebase-login")
+        return
+      }
+
       try {
-        const res = await fetch(`${API_URL}/api/auth/me`, { credentials: "include" })
+        const res = await fetchWithAuth(`${API_URL}/api/firebase-auth/profile/${firebaseUser.uid}`)
         const data = await res.json()
-        if (data.success) setUser(data.user)
+        if (data.success) {
+          setUser(data.user)
+        } else {
+          // Profile not found — redirect to login
+          await signOut(firebaseAuth)
+          router.push("/firebase-login")
+        }
       } catch {
-        // Not logged in
+        await signOut(firebaseAuth)
+        router.push("/firebase-login")
       } finally {
         setChecking(false)
       }
-    }
-    checkSession()
-  }, [])
+    })
+
+    return () => unsubscribe()
+  }, [router])
 
   const handleLogout = useCallback(() => setUser(null), [])
 
@@ -46,7 +64,11 @@ export default function Home() {
   }
 
   if (!user) {
-    return <LoginPage onLogin={setUser} />
+    return (
+      <div className="flex h-screen items-center justify-center bg-background">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    )
   }
 
   return (
@@ -70,8 +92,9 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
   }, [])
 
   async function handleLogout() {
-    await fetch(`${API_URL}/api/auth/logout`, { method: "POST", credentials: "include" })
+    await signOut(firebaseAuth)
     onLogout()
+    router.push("/firebase-login")
   }
 
   return (

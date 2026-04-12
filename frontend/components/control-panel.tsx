@@ -31,6 +31,7 @@ import { SignaturePad } from "@/components/signature-pad"
 import { GlobalDictationPopup, type ParsedFields } from "@/components/global-dictation-popup"
 import { SenderSearchDialog, type SenderSearchInitial } from "@/components/sender-search-dialog"
 import { API_URL } from "@/lib/config"
+import { fetchWithAuth } from "@/lib/api"
 
 import { useRef, useState, useEffect } from "react"
 import { SpeechRecognition, SpeechRecognitionEvent } from "types/speech-recognition" // Assuming SpeechRecognition and SpeechRecognitionEvent are declared in a types file
@@ -171,10 +172,8 @@ export function ControlPanel({ user }: { user?: User }) {
     if (!data.signatureImage) return
     setIsSavingSignature(true)
     try {
-      await fetch(`${API_URL}/api/auth/signature`, {
+      await fetchWithAuth(`${API_URL}/api/firebase-auth/signature`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({ signature_image: data.signatureImage }),
       })
       setSavedSignatureDataUrl(data.signatureImage)

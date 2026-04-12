@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation"
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  deleteUser,
   type AuthError,
 } from "firebase/auth"
 import { firebaseAuth } from "@/lib/firebase"
+import { fetchWithAuth } from "@/lib/api"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { AlertCircle, Loader2, Eye, EyeOff, ArrowRight, Mail, Lock, User } from "lucide-react"
@@ -73,21 +75,32 @@ function SignInPanel({ onSwitch }: { onSwitch: () => void }) {
     setLoading(true); setError("")
     try {
       const credential = await signInWithEmailAndPassword(firebaseAuth, email, password)
-      const uid = credential.user.uid
+      const firebaseUser = credential.user
+      const uid = firebaseUser.uid
 
-      // Look up user profile from our backend
-      const res = await fetch(`${API_URL}/api/firebase-auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ firebase_uid: uid }),
-      })
-      const data = await res.json()
-      if (data.success) {
-        router.push("/")
+      // Check if a local profile exists; auto-create if not
+      const profileRes = await fetchWithAuth(`${API_URL}/api/firebase-auth/profile/${uid}`)
+      if (profileRes.status === 404) {
+        // Profile missing — sync it now
+        await fetchWithAuth(`${API_URL}/api/firebase-auth/sync-user`, {
+          method: "POST",
+          body: JSON.stringify({
+            firebase_uid: uid,
+            email: firebaseUser.email,
+            first_name: "",
+            last_name: "",
+          }),
+        })
       } else {
-        setError(data.error || "Sign in failed.")
+        const profileData = await profileRes.json()
+        if (!profileData.success) {
+          setError(profileData.error || "Sign in failed.")
+          setLoading(false)
+          return
+        }
       }
+
+      router.push("/")
     } catch (err) {
       const authErr = err as AuthError
       setError(firebaseErrorMessage(authErr.code))
@@ -129,6 +142,16 @@ function SignInPanel({ onSwitch }: { onSwitch: () => void }) {
               className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+          {/* Forgot Password link */}
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => router.push("/firebase-login/reset-password")}
+              className="text-xs text-teal-600 hover:text-teal-700 transition-colors"
+            >
+              Forgot password?
             </button>
           </div>
         </div>
@@ -190,28 +213,38 @@ function SignUpPanel({ onSwitch }: { onSwitch: () => void }) {
       setError("Passwords do not match."); return
     }
     setLoading(true); setError("")
+    let firebaseUser = null
     try {
       // 1. Create Firebase account
       const credential = await createUserWithEmailAndPassword(firebaseAuth, email, password)
-      const uid = credential.user.uid
+      firebaseUser = credential.user
 
       // 2. Sync user profile to our backend
-      const res = await fetch(`${API_URL}/api/firebase-auth/sync-user`, {
+      const res = await fetchWithAuth(`${API_URL}/api/firebase-auth/sync-user`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ firebase_uid: uid, email, first_name: firstName, last_name: lastName }),
+        body: JSON.stringify({
+          firebase_uid: firebaseUser.uid,
+          email,
+          first_name: firstName,
+          last_name: lastName,
+        }),
       })
       const data = await res.json()
       if (data.success) {
         setDone(true)
         setTimeout(() => router.push("/"), 2000)
       } else {
-        setError(data.error || "Account created in Firebase but profile sync failed.")
+        // Sync failed — roll back Firebase user to keep both tables in sync
+        await deleteUser(firebaseUser)
+        setError(data.error || "Account setup failed. Please try again.")
       }
     } catch (err) {
+      // If Firebase user was created but sync threw, attempt rollback
+      if (firebaseUser) {
+        try { await deleteUser(firebaseUser) } catch { /* best effort */ }
+      }
       const authErr = err as AuthError
-      setError(firebaseErrorMessage(authErr.code))
+      setError(firebaseErrorMessage(authErr.code || ""))
     } finally {
       setLoading(false)
     }

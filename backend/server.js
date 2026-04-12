@@ -6,7 +6,6 @@
 
 const express = require("express");
 const cors = require("cors");
-const { Pool } = require("pg");
 const fs = require("fs");
 const multer = require("multer");
 const upload = multer({ dest: "/tmp/" });
@@ -17,18 +16,13 @@ const session = require("express-session");
 const bcrypt = require("bcryptjs");
 require("dotenv").config();
 
+const { requireFirebaseAuth } = require("./middleware/firebase-auth");
+
 const app = express();
 const PORT = 3003;
 
 // ==================== POSTGRES POOL ====================
-const db = new Pool({
-  connectionString: process.env.DATABASE_URL || process.env.DATABASE_PUBLIC_URL,
-  ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : false,
-});
-
-db.connect()
-  .then(() => console.log("✅ Connected to PostgreSQL"))
-  .catch((err) => console.error("❌ PostgreSQL connection error:", err));
+const db = require("./lib/db");
 
 // ==================== SESSION STORE (pg-based) ====================
 const pgSession = require("connect-pg-simple")(session);
@@ -721,7 +715,7 @@ usersRouter.delete("/:id", requireAuth, requireAdmin, async (req, res) => {
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 const aiRouter = express.Router();
 
-aiRouter.post("/polish", requireAuth, async (req, res) => {
+aiRouter.post("/polish", requireFirebaseAuth, async (req, res) => {
   try {
     const { body } = req.body;
     if (!body || body.trim().length === 0) {
@@ -904,7 +898,7 @@ firebaseAuthRouter.post("/sync-user", async (req, res) => {
   }
 });
 
-// POST /api/firebase-auth/login — called after Firebase sign in
+// POST /api/firebase-auth/login — called after Firebase sign in (POC, no token verification)
 firebaseAuthRouter.post("/login", async (req, res) => {
   const { firebase_uid } = req.body;
   if (!firebase_uid) {
@@ -916,6 +910,159 @@ firebaseAuthRouter.post("/login", async (req, res) => {
       return res.status(404).json({ success: false, error: "No profile found. Please sign up first." });
     }
     res.json({ success: true, user: result.rows[0] });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /api/firebase-auth/me — fetch own profile from token (no uid param needed)
+firebaseAuthRouter.get("/me", requireFirebaseAuth, async (req, res) => {
+  try {
+    const result = await db.query(
+      "SELECT * FROM firebase_users WHERE firebase_uid = $1",
+      [req.user.firebase_uid]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: "Profile not found." });
+    }
+    res.json({ success: true, user: result.rows[0] });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /api/firebase-auth/profile/:firebase_uid — fetch own profile (requires Firebase token)
+firebaseAuthRouter.get("/profile/:firebase_uid", requireFirebaseAuth, async (req, res) => {
+  const { firebase_uid } = req.params;
+  if (req.user.firebase_uid !== firebase_uid) {
+    return res.status(403).json({ success: false, error: "Forbidden." });
+  }
+  try {
+    const result = await db.query("SELECT * FROM firebase_users WHERE firebase_uid = $1", [firebase_uid]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: "Profile not found." });
+    }
+    res.json({ success: true, user: result.rows[0] });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// PUT /api/firebase-auth/update-profile — update own profile in firebase_users (requires Firebase token)
+// Note: password is managed by Firebase Auth only — never stored here.
+// Email updates are accepted only when explicitly passed (e.g. post-verification sync).
+firebaseAuthRouter.put("/update-profile", requireFirebaseAuth, async (req, res) => {
+  const {
+    salutation, first_name, last_name, phone,
+    post_nominals, speciality, ahpra_number, provider_number,
+    clinic_name, address_line1, address_line2,
+    email, // optional — only set when syncing after Firebase email verification
+  } = req.body;
+  try {
+    // Build update: use direct assignment so users can clear optional fields.
+    // email is only updated when explicitly provided (post-verification sync).
+    const updateResult = await db.query(`
+      UPDATE firebase_users SET
+        salutation      = $1,
+        first_name      = $2,
+        last_name       = $3,
+        phone           = $4,
+        post_nominals   = $5,
+        speciality      = $6,
+        ahpra_number    = $7,
+        provider_number = $8,
+        clinic_name     = $9,
+        address_line1   = $10,
+        address_line2   = $11
+        ${email !== undefined ? ", email = $13" : ""}
+      WHERE firebase_uid = $12
+      RETURNING *
+    `, email !== undefined
+      ? [salutation || null, first_name || null, last_name || null,
+         phone || null, post_nominals || null, speciality || null,
+         ahpra_number || null, provider_number || null, clinic_name || null,
+         address_line1 || null, address_line2 || null,
+         req.user.firebase_uid, email || null]
+      : [salutation || null, first_name || null, last_name || null,
+         phone || null, post_nominals || null, speciality || null,
+         ahpra_number || null, provider_number || null, clinic_name || null,
+         address_line1 || null, address_line2 || null,
+         req.user.firebase_uid]
+    );
+    res.json({ success: true, user: updateResult.rows[0] });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// POST /api/firebase-auth/sync-all-users — Admin utility: sync all Firebase Auth users to firebase_users table
+firebaseAuthRouter.post("/sync-all-users", requireFirebaseAuth, async (req, res) => {
+  // Only admins may call this
+  try {
+    const callerRow = await db.query(
+      "SELECT role FROM firebase_users WHERE firebase_uid = $1",
+      [req.user.firebase_uid]
+    );
+    if (callerRow.rows.length === 0 || callerRow.rows[0].role !== "Admin") {
+      return res.status(403).json({ success: false, error: "Admin access required." });
+    }
+  } catch (error) {
+    return res.status(500).json({ success: false, error: error.message });
+  }
+
+  try {
+    const admin = require("firebase-admin");
+    let nextPageToken;
+    let synced = 0;
+    let skipped = 0;
+
+    do {
+      const listResult = await admin.auth().listUsers(1000, nextPageToken);
+      for (const firebaseUser of listResult.users) {
+        const existing = await db.query(
+          "SELECT user_id FROM firebase_users WHERE firebase_uid = $1",
+          [firebaseUser.uid]
+        );
+        if (existing.rows.length > 0) {
+          skipped++;
+          continue;
+        }
+        const account_no = await generateFirebaseAccountNo();
+        // Extract name parts from displayName if available
+        const displayName = firebaseUser.displayName || "";
+        const nameParts = displayName.split(" ");
+        const first_name = nameParts[0] || "";
+        const last_name = nameParts.slice(1).join(" ") || "";
+        await db.query(
+          `INSERT INTO firebase_users (firebase_uid, account_no, username, email, first_name, last_name)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           ON CONFLICT (firebase_uid) DO NOTHING`,
+          [firebaseUser.uid, account_no, firebaseUser.email || firebaseUser.uid,
+           firebaseUser.email || null, first_name, last_name]
+        );
+        synced++;
+      }
+      nextPageToken = listResult.pageToken;
+    } while (nextPageToken);
+
+    res.json({ success: true, synced, skipped, total: synced + skipped });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// POST /api/firebase-auth/signature — save signature image for firebase user (requires Firebase token)
+firebaseAuthRouter.post("/signature", requireFirebaseAuth, async (req, res) => {
+  const { signature_image } = req.body;
+  if (!signature_image || !signature_image.startsWith("data:image/")) {
+    return res.status(400).json({ success: false, error: "Invalid signature data." });
+  }
+  try {
+    await db.query(
+      "UPDATE firebase_users SET signature_image = $1 WHERE firebase_uid = $2",
+      [signature_image, req.user.firebase_uid]
+    );
+    res.json({ success: true });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }
