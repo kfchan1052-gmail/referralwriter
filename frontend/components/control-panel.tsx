@@ -15,22 +15,19 @@ import {
 } from "@/components/ui/select"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Mic,
   Search,
   Pencil,
-  Plus,
-  X,
   ImagePlus,
-  Sparkles,
+  X,
   Trash2,
-  Loader2,
   ChevronDown,
   ChevronUp,
 } from "lucide-react"
-import { SignaturePad } from "@/components/signature-pad"
-import { ScreenshotPanel } from "@/components/screenshot-panel"
 
+import { SignaturePad } from "@/components/signature-pad"
 import { GlobalDictationPopup, type ParsedFields } from "@/components/global-dictation-popup"
 import { SenderSearchDialog, type SenderSearchInitial } from "@/components/sender-search-dialog"
 import { API_URL } from "@/lib/config"
@@ -38,6 +35,7 @@ import { API_URL } from "@/lib/config"
 import { useRef, useState, useEffect } from "react"
 import { SpeechRecognition, SpeechRecognitionEvent } from "types/speech-recognition" // Assuming SpeechRecognition and SpeechRecognitionEvent are declared in a types file
 import { SenderConfirmDialog, type SenderCandidate } from "@/components/sender-confirm-dialog"
+import { type User } from "@/components/login-page"
 const SAVED_SENDERS = [
   {
     id: "chan-adelaide-tooth",
@@ -125,121 +123,37 @@ const SAVED_RECIPIENTS = [
   },
 ]
 
-const DEEPGRAM_API_KEY = "0a24be660662c358051b6a32a5a69742cf8d6b0b"
-
-export function ControlPanel({ onScreenshotSelectionChange }: { onScreenshotSelectionChange?: (files: any[]) => void }) {
+export function ControlPanel({ user }: { user?: User }) {
   const { data, updateField } = useLetterData()
-  const handleScreenshotSelectionChange = (files: any[]) => { onScreenshotSelectionChange?.(files) }
-  const [isGlobalDictating, setIsGlobalDictating] = useState(false)
   const [showDictationPopup, setShowDictationPopup] = useState(false)
   const [isDictatingBody, setIsDictatingBody] = useState(false)
   const [isDictatingPatient, setIsDictatingPatient] = useState(false)
   const [isEditingUserInfo, setIsEditingUserInfo] = useState(false)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [isCC2SearchOpen, setIsCC2SearchOpen] = useState(false)
-  const [signatureMode, setSignatureMode] = useState<"image" | "draw">("image")
-  const [isPolishing, setIsPolishing] = useState(false)
+  const [showCC2, setShowCC2] = useState(false)
 
- const [senderSearchOpen, setSenderSearchOpen] = useState(false)
- const [senderSearchInitial, setSenderSearchInitial] = useState<SenderSearchInitial>({})
+  const [senderSearchOpen, setSenderSearchOpen] = useState(false)
+  const [senderSearchInitial, setSenderSearchInitial] = useState<SenderSearchInitial>({})
 
- const [recipientSearchOpen, setRecipientSearchOpen] = useState(false)
- const [recipientSearchInitial, setRecipientSearchInitial] = useState<Record<string, string>>({})
+  const [recipientSearchOpen, setRecipientSearchOpen] = useState(false)
+  const [recipientSearchInitial, setRecipientSearchInitial] = useState<Record<string, string>>({})
 
-  const [polishError, setPolishError] = useState("")
-  const [interimText, setInterimText] = useState("")
-  const [dictationEngine, setDictationEngine] = useState<"deepgram" | "webkit">("deepgram")
-
-  // ── Collapsible section states (all collapsed on load) ──────────────────
+  // ── Collapsible section states ──────────────────────────────────────────
   const [openSender, setOpenSender]           = useState(false)
   const [openPresets, setOpenPresets]         = useState(false)
-  const [openHeader, setOpenHeader]           = useState(false)
   const [openDate, setOpenDate]               = useState(false)
   const [openRecipient, setOpenRecipient]     = useState(false)
-  const [openCC2, setOpenCC2]                 = useState(false)
   const [openPatient, setOpenPatient]         = useState(false)
-  const [openBody, setOpenBody]               = useState(false)
-  const [openSignature, setOpenSignature]     = useState(false)
-  const [openFooter, setOpenFooter]           = useState(false)
-  const [openScreenshots, setOpenScreenshots] = useState(false)
-  const confirmedBodyRef = useRef<string>("")
+  const [openBody, setOpenBody]               = useState(true)
+  const [signatureMode, setSignatureMode]     = useState<"image" | "draw">("image")
+  const [savedSignatureDataUrl, setSavedSignatureDataUrl] = useState<string>(user?.signature_image || "")
+  const [isSavingSignature, setIsSavingSignature] = useState(false)
+
   const recognitionRef = useRef<SpeechRecognition | null>(null)
-  const wsRef = useRef<WebSocket | null>(null)
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
-  const bodyRef = useRef<string>("")
+  const bodyRecognitionRef = useRef<SpeechRecognition | null>(null)
+  const confirmedBodyRef = useRef<string>("")
 
-
-  // Keep bodyRef in sync so dictation callbacks always see latest value
-  bodyRef.current = data.body
-
-  async function handlePolishBody() {
-    if (!data.body.trim()) return
-    setIsPolishing(true)
-    setPolishError("")
-    try {
-      const res = await fetch(`${API_URL}/api/ai/polish`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ body: data.body }),
-      })
-      const result = await res.json()
-      if (result.success) {
-        updateField("body", result.polished)
-      } else {
-        setPolishError(result.error || "Failed to polish text.")
-      }
-    } catch {
-      setPolishError("Could not connect to backend.")
-    } finally {
-      setIsPolishing(false)
-    }
-  }
-function handleResetAll() {
-  // Sender — clear everything including personal fields
-  updateField("senderSalutation", "")
-  updateField("senderFirstName", "")
-  updateField("senderLastName", "")
-  updateField("senderPostNominals", "")
-  updateField("senderSpeciality", "")
-  updateField("senderAhpraNumber", "")
-  updateField("senderClinicName", "")
-  updateField("senderAddressLine1", "")
-  updateField("senderAddressLine2", "")
-  updateField("senderPhone", "")
-  updateField("senderEmail", "")
-  updateField("senderProviderNumber", "")
-  // Recipient
-  updateField("recipientSalutation", "Dr")
-  updateField("recipientFirstName", "")
-  updateField("recipientLastName", "")
-  updateField("recipientSpeciality", "")
-  updateField("recipientClinicName", "")
-  updateField("recipientClinicAddressLine1", "")
-  updateField("recipientClinicAddressLine2", "")
-  updateField("recipientPhone", "")
-  updateField("recipientEmail", "")
-  // CC2
-  updateField("cc2FirstName", "")
-  updateField("cc2LastName", "")
-  updateField("cc2ClinicName", "")
-  updateField("cc2ClinicAddressLine1", "")
-  updateField("cc2ClinicAddressLine2", "")
-  updateField("cc2Phone", "")
-  updateField("cc2Email", "")
-  // Patient
-  updateField("patientName", "")
-  updateField("patientDOB", "")
-  updateField("patientAddressLine1", "")
-  updateField("patientAddressLine2", "")
-  updateField("patientPhone", "")
-  // Body & date
-  updateField("body", "")
-  updateField("date", "")
-  updateField("signatureImage", "")
-  setSignatureMode("image")
-  setPolishError("")
-}
 
   function handleClearPatient() {
     updateField("patientName", "")
@@ -251,7 +165,48 @@ function handleResetAll() {
 
   function handleClearBody() {
     updateField("body", "")
-    setPolishError("")
+  }
+
+  async function handleSaveSignature() {
+    if (!data.signatureImage) return
+    setIsSavingSignature(true)
+    try {
+      await fetch(`${API_URL}/api/auth/signature`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ signature_image: data.signatureImage }),
+      })
+      setSavedSignatureDataUrl(data.signatureImage)
+    } finally {
+      setIsSavingSignature(false)
+    }
+  }
+
+  function clearCC2Fields() {
+    updateField("cc2Salutation", "")
+    updateField("cc2FirstName", "")
+    updateField("cc2LastName", "")
+    updateField("cc2Speciality", "")
+    updateField("cc2ClinicName", "")
+    updateField("cc2ClinicAddressLine1", "")
+    updateField("cc2ClinicAddressLine2", "")
+    updateField("cc2Phone", "")
+    updateField("cc2Email", "")
+  }
+
+  function handleCC2Select(result: any) {
+    updateField("cc2Salutation", result.salutation || "Dr")
+    updateField("cc2FirstName", result.first_name || "")
+    updateField("cc2LastName", result.last_name || "")
+    updateField("cc2Speciality", result.speciality || "")
+    updateField("cc2ClinicName", result.practice_name || "")
+    updateField("cc2ClinicAddressLine1",
+      [result.street_no, result.street_name, result.street_type].filter(Boolean).join(" "))
+    updateField("cc2ClinicAddressLine2",
+      [result.suburb, result.post_code].filter(Boolean).join(" "))
+    updateField("cc2Phone", result.practitioner_phone_no || "")
+    updateField("cc2Email", result.practitioner_email || "")
   }
 
   function handleRecipientSelect(result: any) {
@@ -270,21 +225,6 @@ function handleResetAll() {
     updateField("recipientEmail", result.practitioner_email || "")
   }
 
-  function handleCC2Select(result: any) {
-    updateField("cc2Salutation", result.salutation || "Dr")
-    updateField("cc2FirstName", result.first_name || "")
-    updateField("cc2LastName", result.last_name || "")
-    updateField("cc2Speciality", result.speciality || "")
-    updateField("cc2ClinicName", result.practice_name || "")
-    updateField("cc2ClinicAddressLine1",
-      [result.street_no, result.street_name, result.street_type]
-        .filter(Boolean).join(" "))
-    updateField("cc2ClinicAddressLine2",
-      [result.suburb, result.post_code]
-        .filter(Boolean).join(" "))
-    updateField("cc2Phone", result.practitioner_phone_no || "")
-    updateField("cc2Email", result.practitioner_email || "")
-  }
 
   function selectSender(senderId: string) {
     const sender = SAVED_SENDERS.find((s) => s.id === senderId)
@@ -310,140 +250,84 @@ function handleResetAll() {
     updateField("recipientEmail", recipient.email)
   }
 
-  function selectCC2Recipient(recipientId: string) {
-    if (recipientId === "none") {
-      updateField("cc2Salutation", "")
-      updateField("cc2FirstName", "")
-      updateField("cc2LastName", "")
-      updateField("cc2ClinicName", "")
-      updateField("cc2ClinicAddressLine1", "")
-      updateField("cc2ClinicAddressLine2", "")
-      updateField("cc2Phone", "")
-      updateField("cc2Email", "")
-      return
-    }
-    const recipient = SAVED_RECIPIENTS.find((r) => r.id === recipientId)
-    if (!recipient) return
-    updateField("cc2Salutation", recipient.salutation)
-    updateField("cc2FirstName", recipient.firstName)
-    updateField("cc2LastName", recipient.lastName)
-    updateField("cc2ClinicName", recipient.clinicName)
-    updateField("cc2ClinicAddressLine1", recipient.clinicAddressLine1)
-    updateField("cc2ClinicAddressLine2", recipient.clinicAddressLine2)
-    updateField("cc2Phone", recipient.phone)
-    updateField("cc2Email", recipient.email)
-  }
-
-  async function startDeepgramDictation() {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      confirmedBodyRef.current = bodyRef.current
-
-      const ws = new WebSocket(
-        `wss://api.deepgram.com/v1/listen?language=en-AU&model=nova-2-medical&punctuate=true&interim_results=true`,
-        ["token", DEEPGRAM_API_KEY]
-      )
-
-      ws.onopen = () => {
-        setIsDictatingBody(true)
-        const mediaRecorder = new MediaRecorder(stream, { mimeType: "audio/webm" })
-        mediaRecorder.ondataavailable = (e) => {
-          if (ws.readyState === WebSocket.OPEN) ws.send(e.data)
-        }
-        mediaRecorder.start(250)
-        mediaRecorderRef.current = mediaRecorder
-      }
-
-      ws.onmessage = (msg) => {
-        const data = JSON.parse(msg.data)
-        const transcript = data?.channel?.alternatives?.[0]?.transcript
-        if (!transcript) return
-
-        if (data.is_final) {
-          confirmedBodyRef.current = confirmedBodyRef.current + transcript + " "
-          bodyRef.current = confirmedBodyRef.current
-          setInterimText("")
-          updateField("body", confirmedBodyRef.current)
-        } else {
-          setInterimText(transcript)
-          updateField("body", confirmedBodyRef.current + transcript)
-        }
-      }
-
-      ws.onerror = () => {
-        setInterimText("")
-        setIsDictatingBody(false)
-        stream.getTracks().forEach(t => t.stop())
-      }
-
-      ws.onclose = () => {
-        setInterimText("")
-        setIsDictatingBody(false)
-        stream.getTracks().forEach(t => t.stop())
-      }
-
-      wsRef.current = ws
-    } catch {
-      alert("Microphone access denied.")
-    }
-  }
-
-  function stopDeepgramDictation() {
-    mediaRecorderRef.current?.stop()
-    wsRef.current?.close()
-  }
 
   function startBodyDictation() {
+    // ── Stop if already listening ──────────────────────────────────────────
     if (isDictatingBody) {
-      if (dictationEngine === "deepgram") stopDeepgramDictation()
-      else recognitionRef.current?.stop()
+      console.log("[BodyDictation] Stopping dictation")
+      bodyRecognitionRef.current?.stop()
+      bodyRecognitionRef.current = null
       setIsDictatingBody(false)
       return
     }
 
-    if (dictationEngine === "deepgram") {
-      startDeepgramDictation()
-      return
-    }
-
-    // WebKit fallback
     const SpeechRecognitionClass =
-      (window as unknown as { SpeechRecognition?: typeof SpeechRecognition }).SpeechRecognition ||
+      (window as unknown as { SpeechRecognition?: typeof SpeechRecognition }).SpeechRecognition ??
       (window as unknown as { webkitSpeechRecognition?: typeof SpeechRecognition }).webkitSpeechRecognition
 
     if (!SpeechRecognitionClass) {
-      alert("Speech recognition is not supported in this browser.")
+      console.error("[BodyDictation] SpeechRecognition API not available in this browser")
+      alert("Speech recognition is not supported in this browser. Try Chrome or Edge.")
       return
     }
+
+    console.log("[BodyDictation] Starting — confirmedBodyRef set to current body length:", data.body.length)
+    confirmedBodyRef.current = data.body
 
     const recognition = new SpeechRecognitionClass()
     recognition.continuous = true
     recognition.interimResults = true
     recognition.lang = "en-AU"
-    confirmedBodyRef.current = bodyRef.current
+
+    recognition.onstart = () => {
+      console.log("[BodyDictation] onstart — microphone active")
+      setIsDictatingBody(true)
+    }
 
     recognition.onresult = (event: SpeechRecognitionEvent) => {
       let finalTranscript = ""
       let interimTranscript = ""
+
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        const transcript = event.results[i][0].transcript
-        if (event.results[i].isFinal) finalTranscript += transcript
-        else interimTranscript += transcript
+        const t = event.results[i][0].transcript
+        if (event.results[i].isFinal) {
+          finalTranscript += t
+        } else {
+          interimTranscript += t
+        }
       }
+
       if (finalTranscript) {
-        confirmedBodyRef.current = confirmedBodyRef.current + finalTranscript
-        bodyRef.current = confirmedBodyRef.current
-        setInterimText("")
+        const sep = confirmedBodyRef.current ? " " : ""
+        confirmedBodyRef.current = confirmedBodyRef.current + sep + finalTranscript
+        console.log("[BodyDictation] final chunk:", JSON.stringify(finalTranscript))
       }
-      if (interimTranscript) setInterimText(interimTranscript)
-      updateField("body", confirmedBodyRef.current + interimTranscript)
+
+      // Always write confirmed + interim to the body field so preview updates live
+      const sep = confirmedBodyRef.current && interimTranscript ? " " : ""
+      updateField("body", confirmedBodyRef.current + sep + interimTranscript)
     }
 
-    recognition.onerror = () => { setInterimText(""); setIsDictatingBody(false) }
-    recognition.onend = () => { setInterimText(""); setIsDictatingBody(false) }
-    recognitionRef.current = recognition
-    recognition.start()
-    setIsDictatingBody(true)
+    recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
+      console.error("[BodyDictation] onerror:", event.error, event.message)
+      setIsDictatingBody(false)
+      bodyRecognitionRef.current = null
+    }
+
+    recognition.onend = () => {
+      console.log("[BodyDictation] onend fired — isDictatingBody will be reset")
+      setIsDictatingBody(false)
+      bodyRecognitionRef.current = null
+    }
+
+    try {
+      recognition.start()
+      bodyRecognitionRef.current = recognition
+      console.log("[BodyDictation] recognition.start() called")
+    } catch (err) {
+      console.error("[BodyDictation] recognition.start() threw:", err)
+      setIsDictatingBody(false)
+    }
   }
 
   function startPatientDictation() {
@@ -521,111 +405,21 @@ function handleResetAll() {
     }
   }
 
-  function startGlobalDictation() {
-    if (!("webkitSpeechRecognition" in window || "SpeechRecognition" in window)) {
-      alert("Speech recognition is not supported in this browser.")
-      return
-    }
-
-    const SpeechRecognitionClass =
-      (window as unknown as { SpeechRecognition?: typeof SpeechRecognition }).SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: typeof SpeechRecognition }).webkitSpeechRecognition
-
-    if (!SpeechRecognitionClass) return
-
-    if (isGlobalDictating) {
-      recognitionRef.current?.stop()
-      setIsGlobalDictating(false)
-      return
-    }
-
-    const recognition = new SpeechRecognitionClass()
-    recognition.continuous = true
-    recognition.interimResults = false
-    recognition.lang = "en-AU"
-
-    recognition.onresult = (event: SpeechRecognitionEvent) => {
-      let transcript = ""
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        if (event.results[i].isFinal) {
-          transcript += event.results[i][0].transcript
-        }
-      }
-      // Parse the global dictation and fill fields
-      parseGlobalDictation(transcript)
-    }
-
-    recognition.onerror = () => {
-      setIsGlobalDictating(false)
-    }
-
-    recognition.onend = () => {
-      setIsGlobalDictating(false)
-    }
-
-    recognitionRef.current = recognition
-    recognition.start()
-    setIsGlobalDictating(true)
-  }
-
-  function parseGlobalDictation(text: string) {
-    const lower = text.toLowerCase()
-
-    // Try to extract recipient info
-    const recipientMatch = lower.match(/recipient\s+(?:is\s+)?(?:dr\.?\s+)?(.+?)(?:at|from|$)/i)
-    if (recipientMatch) {
-      const name = recipientMatch[1].trim().split(" ")
-      if (name.length >= 2) {
-        updateField("recipientFirstName", name[0])
-        updateField("recipientLastName", name.slice(1).join(" "))
-      }
-    }
-
-    // Try to extract patient info
-    const patientMatch = lower.match(/patient\s+(?:is\s+)?(.+?)(?:born|dob|date of birth|address|$)/i)
-    if (patientMatch) {
-      updateField("patientName", patientMatch[1].trim())
-    }
-
-    const dobMatch = lower.match(/(?:born|dob|date of birth)\s+(?:is\s+)?(.+?)(?:address|phone|$)/i)
-    if (dobMatch) {
-      updateField("patientDOB", dobMatch[1].trim())
-    }
-
-    // Otherwise append to body
-    if (!recipientMatch && !patientMatch && !dobMatch) {
-      updateField("body", data.body + " " + text)
-    }
-  }
-
   return (
     <div id="control-panel" className="flex h-full flex-col border-r border-border bg-card">
 
 
-<div className="flex items-center justify-between border-b border-border px-4 py-3">
-  <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">Control Panel</h2>
-  <div className="flex items-center gap-2">
+<div className="border-b border-border">
+  <div className="flex items-center justify-between px-4 py-3">
+    <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">Control Panel</h2>
     <Button
-      variant="ghost"
+      variant="outline"
       size="sm"
-      onClick={handleResetAll}
-      className="h-7 px-2 text-muted-foreground hover:text-destructive"
-      title="Reset all fields"
+      disabled
+      className="relative opacity-40 cursor-not-allowed"
     >
-      <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-      <span className="text-xs">Reset All</span>
-    </Button>
-    <Button
-      variant={showDictationPopup ? "default" : "outline"}
-      size="sm"
-      onClick={() => setShowDictationPopup(true)}
-      className={`relative ${showDictationPopup ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}`}
-    >
-      {showDictationPopup && (
-        <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-red-500 animate-ping" />
-      )}
       <Mic className="mr-1.5 h-3.5 w-3.5" />
-      {showDictationPopup ? "Dictating…" : "Dictate"}
+      Global Dictate
     </Button>
   </div>
 </div>
@@ -646,6 +440,17 @@ function handleResetAll() {
                 {openSender ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
               </div>
             </button>
+            {!openSender && user && (
+              <button className="w-full text-left mt-1" onClick={() => setOpenSender(true)}>
+                <p className="text-sm font-medium text-foreground leading-snug">
+                  {[user.salutation, user.first_name, user.last_name].filter(Boolean).join(" ")}
+                  {user.post_nominals ? ` ${user.post_nominals}` : ""}
+                </p>
+                {user.speciality && (
+                  <p className="text-xs text-muted-foreground">{user.speciality}</p>
+                )}
+              </button>
+            )}
             {openSender && <div className="flex flex-col gap-2 mt-2">
               <div>
                 <Label className="text-xs text-muted-foreground">Salutation</Label>
@@ -727,6 +532,56 @@ function handleResetAll() {
                   className={!isEditingUserInfo ? "bg-muted/50" : ""}
                 />
               </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Signature</Label>
+                <div className="flex items-center gap-1 mt-1 mb-2">
+                  <Button
+                    variant={signatureMode === "image" ? "default" : "ghost"}
+                    size="sm" className="h-6 px-2"
+                    onClick={() => { setSignatureMode("image"); updateField("signatureImage", savedSignatureDataUrl) }}
+                  >
+                    <ImagePlus className="mr-1 h-3 w-3" />
+                    <span className="text-xs">Use Saved</span>
+                  </Button>
+                  <Button
+                    variant={signatureMode === "draw" ? "default" : "ghost"}
+                    size="sm" className="h-6 px-2"
+                    onClick={() => { setSignatureMode("draw"); updateField("signatureImage", "") }}
+                  >
+                    <Pencil className="mr-1 h-3 w-3" />
+                    <span className="text-xs">Draw</span>
+                  </Button>
+                </div>
+                {signatureMode === "image" ? (
+                  <div className="rounded-md border border-border bg-background p-2 flex items-center justify-center" style={{ height: "80px" }}>
+                    {savedSignatureDataUrl ? (
+                      <img
+                        src={savedSignatureDataUrl}
+                        alt="Saved signature"
+                        style={{ maxHeight: "70px", maxWidth: "100%", objectFit: "contain" }}
+                      />
+                    ) : (
+                      <span className="text-xs text-muted-foreground italic">No signature saved — draw one and save it</span>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <SignaturePad
+                      value={data.signatureImage}
+                      onChange={(dataUrl) => updateField("signatureImage", dataUrl)}
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="mt-2 h-7 px-3 text-xs w-full"
+                      onClick={handleSaveSignature}
+                      disabled={isSavingSignature || !data.signatureImage}
+                    >
+                      {isSavingSignature ? "Saving…" : "Save Signature"}
+                    </Button>
+                  </>
+                )}
+              </div>
             </div>
             }
           </section>
@@ -736,7 +591,7 @@ function handleResetAll() {
           {/* Sender Presets */}
           <section>
             <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenPresets(o => !o)}>
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Sender Presets</Label>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Sender Practice Location</Label>
               <div className="flex items-center gap-1">
                 <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => e.stopPropagation()}>
                   <Pencil className="mr-1 h-3 w-3" />
@@ -821,52 +676,36 @@ function handleResetAll() {
 
           <Separator />
 
-          {/* Header Style */}
-          <section>
-            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenHeader(o => !o)}>
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Header Style</Label>
-              <div className="flex items-center gap-1">
-                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => e.stopPropagation()}>
-                  <Plus className="mr-1 h-3 w-3" />
-                  <span className="text-xs">Add/Edit</span>
-                </Button>
-                {openHeader ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
-              </div>
-            </button>
-            {openHeader && (
-              <Select value={data.headerStyle} onValueChange={(val) => updateField("headerStyle", val)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select header style" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="classic">Classic</SelectItem>
-                  <SelectItem value="modern">Modern</SelectItem>
-                  <SelectItem value="minimal">Minimal</SelectItem>
-                </SelectContent>
-              </Select>
-            )}
-          </section>
-
-          <Separator />
-
           {/* Date */}
           <section>
             <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenDate(o => !o)}>
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Date</Label>
+              <div className="flex items-center gap-2">
+                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Date</Label>
+                {!openDate && (
+                  <span className="text-sm text-foreground">{data.date}</span>
+                )}
+              </div>
               {openDate ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
             </button>
             {openDate && (
-              <>
-                <Input
-                  type="date"
-                  value={data.date.includes("-") ? data.date : ""}
-                  onChange={(e) => {
-                    const d = new Date(e.target.value)
-                    updateField("date", d.toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" }))
-                  }}
-                />
-                <p className="mt-1 text-xs text-muted-foreground">Formatted: {data.date}</p>
-              </>
+              <Input
+                type="date"
+                className="mt-2"
+                value={(() => {
+                  const d = new Date(data.date)
+                  if (isNaN(d.getTime())) return ""
+                  const y = d.getFullYear()
+                  const m = String(d.getMonth() + 1).padStart(2, "0")
+                  const day = String(d.getDate()).padStart(2, "0")
+                  return `${y}-${m}-${day}`
+                })()}
+                onChange={(e) => {
+                  if (!e.target.value) return
+                  const [y, m, day] = e.target.value.split("-").map(Number)
+                  const d = new Date(y, m - 1, day)
+                  updateField("date", d.toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" }))
+                }}
+              />
             )}
           </section>
 
@@ -993,134 +832,124 @@ function handleResetAll() {
                   placeholder="Email address"
                 />
               </div>
-            </div>
-            }
-          </section>
 
-          <Separator />
+              {/* CC 2nd Recipient toggle */}
+              <div className="flex items-center gap-2 pt-1">
+                <Checkbox
+                  id="showCC2"
+                  checked={showCC2}
+                  onCheckedChange={(checked) => {
+                    const on = checked === true
+                    setShowCC2(on)
+                    if (!on) clearCC2Fields()
+                  }}
+                />
+                <Label htmlFor="showCC2" className="text-xs text-muted-foreground cursor-pointer">CC 2nd Recipient</Label>
+                {showCC2 && (
+                  <Button variant="ghost" size="sm" className="ml-auto h-6 px-2" onClick={() => setIsCC2SearchOpen(true)}>
+                    <Search className="mr-1 h-3 w-3" />
+                    <span className="text-xs">Search</span>
+                  </Button>
+                )}
+              </div>
 
-          {/* CC 2nd Recipient */}
-          <section>
-            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenCC2(o => !o)}>
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">CC 2nd Recipient</Label>
-              <div className="flex items-center gap-1">
-                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => { e.stopPropagation(); setIsCC2SearchOpen(true) }}>
-                  <Search className="mr-1 h-3 w-3" />
-                  <span className="text-xs">Search</span>
-                </Button>
-                {openCC2 ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
-              </div>
-            </button>
-            {openCC2 && <div className="flex flex-col gap-2 mt-2">
-              <div>
-                <Label className="text-xs text-muted-foreground">Select Recipient</Label>
-                <Select onValueChange={selectCC2Recipient}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Choose a recipient" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">None</SelectItem>
-                    {SAVED_RECIPIENTS.map((r) => (
-                      <SelectItem key={r.id} value={r.id}>
-                        {r.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label className="text-xs text-muted-foreground">Salutation</Label>
-                <Select
-                  value={data.cc2Salutation}
-                  onValueChange={(val) => updateField("cc2Salutation", val === "None" ? "" : val)}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select salutation" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="None">None</SelectItem>
-                    <SelectItem value="Dr">Dr</SelectItem>
-                    <SelectItem value="Mr">Mr</SelectItem>
-                    <SelectItem value="Professor">Professor</SelectItem>
-                    <SelectItem value="Associate Professor">Associate Professor</SelectItem>
-                    <SelectItem value="Mrs">Mrs</SelectItem>
-                    <SelectItem value="Ms">Ms</SelectItem>
-                    <SelectItem value="Miss">Miss</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label htmlFor="cc2FirstName" className="text-xs text-muted-foreground">First Name</Label>
-                <Input
-                  id="cc2FirstName"
-                  value={data.cc2FirstName}
-                  onChange={(e) => updateField("cc2FirstName", e.target.value)}
-                  placeholder="First name"
-                />
-              </div>
-              <div>
-                <Label htmlFor="cc2LastName" className="text-xs text-muted-foreground">Last Name</Label>
-                <Input
-                  id="cc2LastName"
-                  value={data.cc2LastName}
-                  onChange={(e) => updateField("cc2LastName", e.target.value)}
-                  placeholder="Last name"
-                />
-              </div>
-              <div>
-                <Label htmlFor="cc2Speciality" className="text-xs text-muted-foreground">Speciality / Profession</Label>
-                <Input
-                  id="cc2Speciality"
-                  value={data.cc2Speciality}
-                  onChange={(e) => updateField("cc2Speciality", e.target.value)}
-                  placeholder="Speciality or profession"
-                />
-              </div>
-              <div>
-                <Label htmlFor="cc2ClinicName" className="text-xs text-muted-foreground">Clinic Name / Department Name</Label>
-                <Input
-                  id="cc2ClinicName"
-                  value={data.cc2ClinicName}
-                  onChange={(e) => updateField("cc2ClinicName", e.target.value)}
-                  placeholder="Clinic name"
-                />
-              </div>
-              <div>
-                <Label htmlFor="cc2ClinicAddressLine1" className="text-xs text-muted-foreground">Clinic Address Line 1</Label>
-                <Input
-                  id="cc2ClinicAddressLine1"
-                  value={data.cc2ClinicAddressLine1}
-                  onChange={(e) => updateField("cc2ClinicAddressLine1", e.target.value)}
-                  placeholder="Address line 1"
-                />
-              </div>
-              <div>
-                <Label htmlFor="cc2ClinicAddressLine2" className="text-xs text-muted-foreground">Clinic Address Line 2</Label>
-                <Input
-                  id="cc2ClinicAddressLine2"
-                  value={data.cc2ClinicAddressLine2}
-                  onChange={(e) => updateField("cc2ClinicAddressLine2", e.target.value)}
-                  placeholder="Address line 2"
-                />
-              </div>
-              <div>
-                <Label htmlFor="cc2Phone" className="text-xs text-muted-foreground">Phone</Label>
-                <Input
-                  id="cc2Phone"
-                  value={data.cc2Phone}
-                  onChange={(e) => updateField("cc2Phone", e.target.value)}
-                  placeholder="Phone number"
-                />
-              </div>
-              <div>
-                <Label htmlFor="cc2Email" className="text-xs text-muted-foreground">Email</Label>
-                <Input
-                  id="cc2Email"
-                  value={data.cc2Email}
-                  onChange={(e) => updateField("cc2Email", e.target.value)}
-                  placeholder="Email address"
-                />
-              </div>
+              {showCC2 && (
+                <div className="flex flex-col gap-2 border-l-2 border-border pl-3">
+                  <div>
+                    <Label className="text-xs text-muted-foreground">Salutation</Label>
+                    <Select
+                      value={data.cc2Salutation}
+                      onValueChange={(val) => updateField("cc2Salutation", val === "None" ? "" : val)}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select salutation" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="None">None</SelectItem>
+                        <SelectItem value="Dr">Dr</SelectItem>
+                        <SelectItem value="Mr">Mr</SelectItem>
+                        <SelectItem value="Professor">Professor</SelectItem>
+                        <SelectItem value="Associate Professor">Associate Professor</SelectItem>
+                        <SelectItem value="Mrs">Mrs</SelectItem>
+                        <SelectItem value="Ms">Ms</SelectItem>
+                        <SelectItem value="Miss">Miss</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="cc2FirstName" className="text-xs text-muted-foreground">First Name</Label>
+                    <Input
+                      id="cc2FirstName"
+                      value={data.cc2FirstName}
+                      onChange={(e) => updateField("cc2FirstName", e.target.value)}
+                      placeholder="First name"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="cc2LastName" className="text-xs text-muted-foreground">Last Name</Label>
+                    <Input
+                      id="cc2LastName"
+                      value={data.cc2LastName}
+                      onChange={(e) => updateField("cc2LastName", e.target.value)}
+                      placeholder="Last name"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="cc2Speciality" className="text-xs text-muted-foreground">Speciality / Profession</Label>
+                    <Input
+                      id="cc2Speciality"
+                      value={data.cc2Speciality}
+                      onChange={(e) => updateField("cc2Speciality", e.target.value)}
+                      placeholder="Speciality or profession"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="cc2ClinicName" className="text-xs text-muted-foreground">Clinic Name / Department Name</Label>
+                    <Input
+                      id="cc2ClinicName"
+                      value={data.cc2ClinicName}
+                      onChange={(e) => updateField("cc2ClinicName", e.target.value)}
+                      placeholder="Clinic name"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="cc2ClinicAddressLine1" className="text-xs text-muted-foreground">Clinic Address Line 1</Label>
+                    <Input
+                      id="cc2ClinicAddressLine1"
+                      value={data.cc2ClinicAddressLine1}
+                      onChange={(e) => updateField("cc2ClinicAddressLine1", e.target.value)}
+                      placeholder="Address line 1"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="cc2ClinicAddressLine2" className="text-xs text-muted-foreground">Clinic Address Line 2</Label>
+                    <Input
+                      id="cc2ClinicAddressLine2"
+                      value={data.cc2ClinicAddressLine2}
+                      onChange={(e) => updateField("cc2ClinicAddressLine2", e.target.value)}
+                      placeholder="Address line 2"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="cc2Phone" className="text-xs text-muted-foreground">Phone</Label>
+                    <Input
+                      id="cc2Phone"
+                      value={data.cc2Phone}
+                      onChange={(e) => updateField("cc2Phone", e.target.value)}
+                      placeholder="Phone number"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="cc2Email" className="text-xs text-muted-foreground">Email</Label>
+                    <Input
+                      id="cc2Email"
+                      value={data.cc2Email}
+                      onChange={(e) => updateField("cc2Email", e.target.value)}
+                      placeholder="Email address"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
             }
           </section>
@@ -1209,131 +1038,34 @@ function handleResetAll() {
             <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenBody(o => !o)}>
               <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Body</Label>
               <div className="flex items-center gap-1">
-                <Button variant={isDictatingBody ? "default" : "ghost"} size="sm"
+                <Button
+                  variant={isDictatingBody ? "default" : "ghost"}
+                  size="sm"
                   className={`h-6 px-2 ${isDictatingBody ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}`}
-                  onClick={e => { e.stopPropagation(); startBodyDictation() }}>
-                  <Mic className="mr-1 h-3 w-3" />
-                  <span className="text-xs">{isDictatingBody ? "Stop" : "Dictate"}</span>
+                  onClick={e => { e.stopPropagation(); startBodyDictation() }}
+                >
+                  {isDictatingBody
+                    ? <><span className="mr-1.5 h-2 w-2 rounded-full bg-white animate-pulse inline-block" /><span className="text-xs">Listening…</span></>
+                    : <><Mic className="mr-1 h-3 w-3" /><span className="text-xs">Dictate</span></>
+                  }
                 </Button>
                 <Button variant="ghost" size="sm" className="h-6 px-2 text-muted-foreground hover:text-destructive"
                   onClick={e => { e.stopPropagation(); handleClearBody() }} title="Clear body text">
                   <Trash2 className="mr-1 h-3 w-3" />
                   <span className="text-xs">Clear</span>
                 </Button>
-                <Button variant="ghost" size="sm" className="h-6 px-2 text-primary"
-                  onClick={e => { e.stopPropagation(); handlePolishBody() }}
-                  disabled={isPolishing || !data.body.trim()} title="Polish with AI">
-                  {isPolishing
-                    ? <><Loader2 className="mr-1 h-3 w-3 animate-spin" /><span className="text-xs">Polishing...</span></>
-                    : <><Sparkles className="mr-1 h-3 w-3" /><span className="text-xs">Polish</span></>}
-                </Button>
                 {openBody ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
               </div>
             </button>
-                  size="sm"
             {openBody && (
-              <>
-                <div className="relative mt-2">
-                  <Textarea
-                    value={data.body}
-                    onChange={(e) => updateField("body", e.target.value)}
-                    placeholder="Enter the letter body text here, or use dictation..."
-                    rows={6}
-                    className={isDictatingBody ? "border-destructive" : ""}
-                  />
-                  {isDictatingBody && interimText && (
-                    <div className="absolute bottom-2 left-2 right-2 text-xs text-muted-foreground italic bg-background/80 px-1 rounded pointer-events-none">
-                      {interimText}
-                    </div>
-                  )}
-                  {isDictatingBody && (
-                    <div className="absolute top-2 right-2 flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-destructive animate-pulse" />
-                      <span className="text-[10px] text-destructive">Listening...</span>
-                    </div>
-                  )}
-                </div>
-                {polishError && <p className="mt-1 text-xs text-destructive">{polishError}</p>}
-              </>
+              <Textarea
+                className="mt-2"
+                value={data.body}
+                onChange={(e) => updateField("body", e.target.value)}
+                placeholder="Enter the letter body text here, or use dictation..."
+                rows={6}
+              />
             )}
-          </section>
-
-          <Separator />
-
-          {/* Signature */}
-          <section>
-            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenSignature(o => !o)}>
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Signature</Label>
-              <div className="flex items-center gap-1">
-                <Button variant={signatureMode === "image" ? "default" : "ghost"} size="sm" className="h-6 px-2"
-                  onClick={e => { e.stopPropagation(); setSignatureMode("image"); updateField("signatureImage", `${API_URL}/public/images/signature.jpg`) }}>
-                  <ImagePlus className="mr-1 h-3 w-3" />
-                  <span className="text-xs">Use Saved</span>
-                </Button>
-                <Button variant={signatureMode === "draw" ? "default" : "ghost"} size="sm" className="h-6 px-2"
-                  onClick={e => { e.stopPropagation(); setSignatureMode("draw"); updateField("signatureImage", "") }}>
-                  <Pencil className="mr-1 h-3 w-3" />
-                  <span className="text-xs">Draw</span>
-                </Button>
-                {openSignature ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
-              </div>
-            </button>
-            {openSignature && (
-              <>
-                {signatureMode === "image" ? (
-                  <div className="rounded-md border border-border bg-background p-2 flex items-center justify-center mt-2" style={{ height: "80px" }}>
-                    <img src={`${API_URL}/public/images/signature.jpg`} alt="Saved signature"
-                      style={{ maxHeight: "70px", maxWidth: "100%", objectFit: "contain" }} />
-                  </div>
-                ) : (
-                  <SignaturePad value={data.signatureImage} onChange={(dataUrl) => updateField("signatureImage", dataUrl)} />
-                )}
-                <div className="mt-1 flex justify-start">
-                  <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => updateField("signatureImage", "")}>
-                    <span className="text-xs">Clear Signature</span>
-                  </Button>
-                </div>
-              </>
-            )}
-          </section>
-
-          <Separator />
-
-          {/* Footer Style */}
-          <section>
-            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenFooter(o => !o)}>
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Footer Style</Label>
-              <div className="flex items-center gap-1">
-                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => e.stopPropagation()}>
-                  <Pencil className="mr-1 h-3 w-3" />
-                  <span className="text-xs">Add/Edit</span>
-                </Button>
-                {openFooter ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
-              </div>
-            </button>
-            {openFooter && (
-              <Select value={data.footerStyle} onValueChange={(val) => updateField("footerStyle", val)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select footer style" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="standard">Standard</SelectItem>
-                  <SelectItem value="compact">Compact</SelectItem>
-                  <SelectItem value="detailed">Detailed</SelectItem>
-                </SelectContent>
-              </Select>
-            )}
-          </section>
-
-          <Separator />
-
-          {/* Screenshots */}
-          <section>
-            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenScreenshots(o => !o)}>
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Screenshots</Label>
-              {openScreenshots ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
-            </button>
-            {openScreenshots && <ScreenshotPanel onSelectionChange={handleScreenshotSelectionChange} />}
           </section>
 
         </div>
@@ -1357,15 +1089,15 @@ function handleResetAll() {
      console.log("Parsed fields from backend:", JSON.stringify(fields, null, 2))
       // ── Recipient ──
       setRecipientSearchInitial({
-  firstName:  fields.recipientFirstName  || "",
-  lastName:   fields.recipientLastName   || "",
-  speciality: fields.recipientSpeciality || "",
-  suburb:     fields.recipientSuburb     || "",
+  firstName:  fields.recipientFirstName || "",
+  lastName:   fields.recipientLastName  || "",
+  speciality: fields.recipientSpecialty || "",
+  suburb:     fields.recipientSuburb    || "",
 })
 console.log("Recipient search initial:", {
   firstName:  fields.recipientFirstName,
   lastName:   fields.recipientLastName,
-  speciality: fields.recipientSpeciality,
+  speciality: fields.recipientSpecialty,
   suburb:     fields.recipientSuburb,
 })
 
@@ -1383,21 +1115,19 @@ fetch(`${API_URL}/api/ai/sender-lookup?email=${encodeURIComponent(data.senderEma
     console.log("Sender lookup result:", JSON.stringify(result, null, 2))
     const p = result.practitioner
     setSenderSearchInitial({
-      firstName:    p?.first_name  || fields.senderFirstName  || data.senderFirstName,
-      lastName:     p?.last_name   || fields.senderLastName   || data.senderLastName,
-      speciality:   p?.speciality  || fields.senderSpeciality || data.senderSpeciality,
-     
-      suburb:       fields.senderSuburb,
+      firstName:    p?.first_name || data.senderFirstName,
+      lastName:     p?.last_name  || data.senderLastName,
+      speciality:   p?.speciality || data.senderSpeciality,
+      suburb:       undefined,
     })
     setSenderSearchOpen(true)
   })
   .catch(() => {
     setSenderSearchInitial({
-      firstName:    fields.senderFirstName  || data.senderFirstName,
-      lastName:     fields.senderLastName   || data.senderLastName,
-      speciality:   fields.senderSpeciality || data.senderSpeciality,
-
-      suburb:       fields.senderSuburb,
+      firstName:    data.senderFirstName,
+      lastName:     data.senderLastName,
+      speciality:   data.senderSpeciality,
+      suburb:       undefined,
     })
    setSenderSearchOpen(true)   // 👈 add this
   })

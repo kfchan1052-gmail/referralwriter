@@ -426,6 +426,8 @@ async function initUsersTable() {
 
 // Add status column if it doesn't exist (for existing DBs)
   await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'approved'`);
+  // Add signature_image column if it doesn't exist (for existing DBs)
+  await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS signature_image TEXT`);
 
 
   const countResult = await db.query("SELECT COUNT(*) as c FROM users");
@@ -496,6 +498,18 @@ authRouter.post("/logout", (req, res) => {
   req.session.destroy(() => res.json({ success: true, message: "Logged out." }));
 });
 
+authRouter.post("/signature", async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ success: false, error: "Unauthorised. Please log in." });
+  }
+  const { signature_image } = req.body;
+  if (!signature_image || !signature_image.startsWith("data:image/")) {
+    return res.status(400).json({ success: false, error: "Invalid signature data." });
+  }
+  await db.query("UPDATE users SET signature_image = $1 WHERE user_id = $2", [signature_image, req.session.userId]);
+  res.json({ success: true });
+});
+
 authRouter.post("/signup-request", async (req, res) => {
   const { username, password, salutation, first_name, last_name,
           post_nominals, speciality, clinic_name, address_line1,
@@ -539,6 +553,58 @@ authRouter.get("/me", async (req, res) => {
   if (result.rows.length === 0) return res.status(404).json({ success: false, error: "User not found." });
   const { password_hash, ...safeUser } = result.rows[0];
   res.json({ success: true, user: safeUser });
+});
+
+authRouter.put("/update-profile", async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ success: false, error: "Unauthorised. Please log in." });
+  }
+  const {
+    salutation, first_name, last_name, email, phone,
+    post_nominals, speciality, ahpra_number, provider_number,
+    clinic_name, address_line1, address_line2,
+    current_password, new_password,
+  } = req.body;
+
+  try {
+    // Handle password change if requested
+    if (new_password) {
+      const userResult = await db.query("SELECT password_hash FROM users WHERE user_id = $1", [req.session.userId]);
+      const isMatch = await bcrypt.compare(current_password || "", userResult.rows[0].password_hash);
+      if (!isMatch) {
+        return res.status(400).json({ success: false, error: "Current password is incorrect." });
+      }
+      const newHash = bcrypt.hashSync(new_password, 10);
+      await db.query("UPDATE users SET password_hash = $1 WHERE user_id = $2", [newHash, req.session.userId]);
+    }
+
+    await db.query(`
+      UPDATE users SET
+        salutation = COALESCE($1, salutation),
+        first_name = COALESCE($2, first_name),
+        last_name = COALESCE($3, last_name),
+        email = COALESCE($4, email),
+        phone = COALESCE($5, phone),
+        post_nominals = COALESCE($6, post_nominals),
+        speciality = COALESCE($7, speciality),
+        ahpra_number = COALESCE($8, ahpra_number),
+        provider_number = COALESCE($9, provider_number),
+        clinic_name = COALESCE($10, clinic_name),
+        address_line1 = COALESCE($11, address_line1),
+        address_line2 = COALESCE($12, address_line2)
+      WHERE user_id = $13
+    `, [
+      salutation || null, first_name || null, last_name || null,
+      email || null, phone || null, post_nominals || null,
+      speciality || null, ahpra_number || null, provider_number || null,
+      clinic_name || null, address_line1 || null, address_line2 || null,
+      req.session.userId,
+    ]);
+
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
 });
 
 
@@ -772,6 +838,89 @@ aiRouter.get("/sender-lookup", async (req, res) => {
   }
 });
 
+// ==================== FIREBASE AUTH ROUTES ====================
+const firebaseAuthRouter = express.Router();
+
+async function initFirebaseUsersTable() {
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS firebase_users (
+      user_id         SERIAL PRIMARY KEY,
+      firebase_uid    TEXT UNIQUE NOT NULL,
+      account_no      TEXT UNIQUE NOT NULL,
+      username        TEXT UNIQUE NOT NULL,
+      role            TEXT NOT NULL DEFAULT 'Doctor',
+      first_name      TEXT,
+      last_name       TEXT,
+      salutation      TEXT DEFAULT 'Dr',
+      post_nominals   TEXT,
+      speciality      TEXT,
+      clinic_name     TEXT,
+      address_line1   TEXT,
+      address_line2   TEXT,
+      phone           TEXT,
+      email           TEXT,
+      provider_number TEXT,
+      ahpra_number    TEXT,
+      signature_image TEXT,
+      status          TEXT NOT NULL DEFAULT 'approved',
+      created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+}
+initFirebaseUsersTable().catch(err => console.error("❌ firebase_users table init failed:", err));
+
+// Generate account_no for firebase_users (fb prefix)
+async function generateFirebaseAccountNo() {
+  const result = await db.query("SELECT account_no FROM firebase_users ORDER BY account_no DESC LIMIT 1");
+  if (result.rows.length === 0) return "FBU001";
+  const last = result.rows[0].account_no.replace("FBU", "");
+  const num = parseInt(last) + 1;
+  return `FBU${String(num).padStart(3, "0")}`;
+}
+
+// POST /api/firebase-auth/sync-user — called after Firebase sign up
+firebaseAuthRouter.post("/sync-user", async (req, res) => {
+  const { firebase_uid, email, first_name, last_name } = req.body;
+  if (!firebase_uid || !email) {
+    return res.status(400).json({ success: false, error: "firebase_uid and email are required." });
+  }
+  try {
+    // Idempotent: return existing record if already synced
+    const existing = await db.query("SELECT * FROM firebase_users WHERE firebase_uid = $1", [firebase_uid]);
+    if (existing.rows.length > 0) {
+      const { password_hash: _ph, ...safeUser } = existing.rows[0];
+      return res.json({ success: true, user: safeUser });
+    }
+    const account_no = await generateFirebaseAccountNo();
+    const result = await db.query(`
+      INSERT INTO firebase_users
+        (firebase_uid, account_no, username, first_name, last_name, email)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING *
+    `, [firebase_uid, account_no, email, first_name || "", last_name || "", email]);
+    res.json({ success: true, user: result.rows[0] });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// POST /api/firebase-auth/login — called after Firebase sign in
+firebaseAuthRouter.post("/login", async (req, res) => {
+  const { firebase_uid } = req.body;
+  if (!firebase_uid) {
+    return res.status(400).json({ success: false, error: "firebase_uid is required." });
+  }
+  try {
+    const result = await db.query("SELECT * FROM firebase_users WHERE firebase_uid = $1", [firebase_uid]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: "No profile found. Please sign up first." });
+    }
+    res.json({ success: true, user: result.rows[0] });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 // ==================== EMAIL ROUTE ====================
 const emailRouter = express.Router();
 
@@ -845,6 +994,7 @@ app.use("/api/auth", authRouter);
 app.use("/api/users", usersRouter);
 app.use("/api/screenshots", screenshotsRouter);
 app.use("/api/migrate", migrateRouter);
+app.use("/api/firebase-auth", firebaseAuthRouter);
 
 // Error handling
 app.use((err, req, res, next) => {

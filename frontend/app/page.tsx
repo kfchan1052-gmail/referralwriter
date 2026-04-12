@@ -5,11 +5,13 @@ import { LetterProvider } from "@/lib/letter-context"
 import { ControlPanel } from "@/components/control-panel"
 import { LetterDraftPanel, type LetterDraftPanelRef } from "@/components/letter-draft-panel"
 import { ThumbnailsPanel } from "@/components/thumbnails-panel"
-import { EmailLetterPanel } from "@/components/email-letter-panel"
+import { EmailLetterPanel, type EmailLetterPanelRef } from "@/components/email-letter-panel"
 import { LoginPage, type User } from "@/components/login-page"
 import { AdminPanel } from "@/components/admin-panel"
 import { Button } from "@/components/ui/button"
-import { LogOut, Users, Loader2, ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from "lucide-react"
+import { LogOut, Users, Loader2, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Settings } from "lucide-react"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { useRouter } from "next/navigation"
 import { ScreenshotFile } from "@/components/screenshot-panel"
 
 import { API_URL } from "@/lib/config"
@@ -56,6 +58,8 @@ export default function Home() {
 
 function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
   const letterDraftRef = useRef<LetterDraftPanelRef>(null)
+  const emailPanelRef = useRef<EmailLetterPanelRef>(null)
+  const router = useRouter()
   const [showAdmin, setShowAdmin] = useState(false)
   const [controlPanelOpen, setControlPanelOpen] = useState(true)
   const [emailPanelOpen, setEmailPanelOpen] = useState(true)
@@ -84,11 +88,28 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="text-right">
-            <p className="text-xs font-medium text-foreground">
-              {[user.salutation, user.first_name, user.last_name].filter(Boolean).join(" ") || user.username}
-            </p>
-            <p className="text-[11px] text-muted-foreground">{user.account_no} · {user.role}</p>
+          <div className="flex items-center gap-1">
+            <div className="text-right">
+              <p className="text-xs font-medium text-foreground">
+                {[user.salutation, user.first_name, user.last_name].filter(Boolean).join(" ") || user.username}
+              </p>
+              <p className="text-[11px] text-muted-foreground">{user.account_no} · {user.role}</p>
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="h-7 w-7 p-0" title="Settings">
+                  <Settings className="h-3.5 w-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem onClick={() => router.push("/settings?tab=user-settings")}>
+                  User Settings
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => router.push("/settings?tab=subscription")}>
+                  Subscription
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
           {user.role === "Admin" && (
             <Button variant="ghost" size="sm" onClick={() => setShowAdmin(true)} className="h-7 px-2">
@@ -111,7 +132,7 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
           style={{ width: controlPanelOpen ? "510px" : "0px" }}
         >
           <div className="w-[510px] h-full overflow-hidden">
-            <ControlPanel onScreenshotSelectionChange={handleScreenshotSelectionChange} />
+            <ControlPanel user={user} />
           </div>
         </div>
 
@@ -153,14 +174,14 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
               className="overflow-hidden transition-all duration-300 ease-in-out"
               style={{ maxHeight: emailPanelOpen ? "400px" : "0px" }}
             >
-              <EmailLetterPanel screenshotAttachments={selectedScreenshots} />
+              <EmailLetterPanel ref={emailPanelRef} screenshotAttachments={selectedScreenshots} />
             </div>
           </div>
         </div>
 
         {/* Right: Thumbnails */}
         <div className="w-[180px] flex-shrink-0 overflow-hidden">
-          <ThumbnailsPanel letterDraftRef={letterDraftRef} />
+          <ThumbnailsPanel letterDraftRef={letterDraftRef} emailPanelRef={emailPanelRef} />
         </div>
       </div>
 

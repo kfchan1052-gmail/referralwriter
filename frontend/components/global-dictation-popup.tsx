@@ -23,9 +23,10 @@ export interface ParsedFields {
 interface GlobalDictationPopupProps {
   onClose: () => void
   onSave: (fields: ParsedFields, rawText: string) => void
+  onTranscript?: (text: string) => void
 }
 
-export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupProps) {
+export function GlobalDictationPopup({ onClose, onSave, onTranscript }: GlobalDictationPopupProps) {
   const [rawText, setRawText] = useState("")
   const [interimText, setInterimText] = useState("")
   const [isListening, setIsListening] = useState(false)
@@ -87,8 +88,10 @@ export function GlobalDictationPopup({ onClose, onSave }: GlobalDictationPopupPr
           confirmedTextRef.current = confirmedTextRef.current + transcript + " "
           setRawText(confirmedTextRef.current)
           setInterimText("")
+          onTranscript?.(confirmedTextRef.current)
         } else {
           setInterimText(transcript)
+          onTranscript?.(confirmedTextRef.current + transcript)
         }
       }
 

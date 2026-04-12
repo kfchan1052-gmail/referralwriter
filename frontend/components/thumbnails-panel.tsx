@@ -3,15 +3,17 @@
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Download, Send } from "lucide-react"
-import { useState, useEffect, useCallback, useRef,type RefObject } from "react"
+import { useState, useEffect, useCallback, useRef, type RefObject } from "react"
 import type { LetterDraftPanelRef } from "@/components/letter-draft-panel"
+import type { EmailLetterPanelRef } from "@/components/email-letter-panel"
 import { useLetterData } from "@/lib/letter-context"
 
 interface ThumbnailsPanelProps {
   letterDraftRef: RefObject<LetterDraftPanelRef | null>
+  emailPanelRef: RefObject<EmailLetterPanelRef | null>
 }
 
-export function ThumbnailsPanel({ letterDraftRef }: ThumbnailsPanelProps) {
+export function ThumbnailsPanel({ letterDraftRef, emailPanelRef }: ThumbnailsPanelProps) {
   const { data } = useLetterData()
   const [thumbnails, setThumbnails] = useState<string[]>([])
   const [selectedPage, setSelectedPage] = useState(0)
@@ -126,7 +128,11 @@ export function ThumbnailsPanel({ letterDraftRef }: ThumbnailsPanelProps) {
           <Download className="mr-2 h-4 w-4" />
           {isExporting ? "Exporting..." : "Export as PDF"}
         </Button>
-        <Button className="w-full bg-transparent" variant="outline">
+        <Button
+          className="w-full"
+          variant="outline"
+          onClick={() => emailPanelRef.current?.sendEmail()}
+        >
           <Send className="mr-2 h-4 w-4" />
           Send Email
         </Button>

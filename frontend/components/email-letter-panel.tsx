@@ -1,47 +1,53 @@
 "use client"
 
-import React from "react"
-
+import React, { useEffect, useState, useRef, forwardRef, useImperativeHandle } from "react"
 import { useLetterData } from "@/lib/letter-context"
-import { useState, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Mail, Paperclip, X, Send, CheckCircle, AlertCircle, Loader2 } from "lucide-react"
+import { Mail, Paperclip, X, CheckCircle, AlertCircle, Loader2 } from "lucide-react"
 import { API_URL } from "@/lib/config"
+import type { ScreenshotFile } from "@/components/screenshot-panel"
 
-export function EmailLetterPanel({ screenshotAttachments = [] }: { screenshotAttachments?: ScreenshotFile[] }) {
+export interface EmailLetterPanelRef {
+  sendEmail: () => void
+}
+
+export const EmailLetterPanel = forwardRef<EmailLetterPanelRef, { screenshotAttachments?: ScreenshotFile[] }>(
+  function EmailLetterPanel({ screenshotAttachments = [] }, ref) {
   const { data } = useLetterData()
   const [attachments, setAttachments] = useState<File[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [sendStatus, setSendStatus] = useState<"idle" | "sending" | "success" | "error">("idle")
   const [sendError, setSendError] = useState("")
 
-  const ccEmails = [data.senderEmail, data.cc2Email, "kfchan1052@yahoo.com"].filter(Boolean).join(", ")
-  const recipientName = [data.recipientSalutation, data.recipientFirstName, data.recipientLastName].filter(Boolean).join(" ")
-  const hasCC2Recipient = !!(data.cc2FirstName || data.cc2LastName)
-  const cc2Name = hasCC2Recipient ? [data.cc2Salutation, data.cc2FirstName, data.cc2LastName].filter(Boolean).join(" ") : ""
-  const patientInfo = [data.patientName, data.patientDOB ? `DOB: ${data.patientDOB}` : ""].filter(Boolean).join(", ")
+  // Editable email fields — auto-populated from context, user can override
+  const [to, setTo] = useState("")
+  const [from, setFrom] = useState("")
+  const [cc, setCC] = useState("")
+  const [subject, setSubject] = useState("")
 
-  let formattedDate = ""
-  if (data.date) {
-    const parsed = new Date(data.date)
-    if (!isNaN(parsed.getTime())) {
-      const dd = String(parsed.getDate()).padStart(2, "0")
-      const mm = String(parsed.getMonth() + 1).padStart(2, "0")
-      const yyyy = parsed.getFullYear()
-      formattedDate = `${dd}/${mm}/${yyyy}`
-    } else {
-      formattedDate = data.date
-    }
-  }
+  // Sync TO from recipient email
+  useEffect(() => {
+    setTo(data.recipientEmail)
+  }, [data.recipientEmail])
 
-  const subjectParts: string[] = []
-  if (recipientName) subjectParts.push(`ATTN: ${recipientName}`)
-  if (cc2Name) subjectParts.push(`CC: ${cc2Name}`)
-  if (patientInfo) subjectParts.push(`RE: ${patientInfo}`)
-  if (formattedDate) subjectParts.push(`(Correspondence dated: ${formattedDate})`)
-  const emailSubject = subjectParts.join(", ")
+  // Sync FROM from sender email
+  useEffect(() => {
+    setFrom(data.senderEmail)
+  }, [data.senderEmail])
+
+  // Sync CC from sender email + CC2 recipient email
+  useEffect(() => {
+    setCC([data.senderEmail, data.cc2Email].filter(Boolean).join(", "))
+  }, [data.senderEmail, data.cc2Email])
+
+  // Sync SUBJECT from patient name
+  useEffect(() => {
+    setSubject(data.patientName ? `Referral Letter - ${data.patientName}` : "Referral Letter")
+  }, [data.patientName])
+
+  useImperativeHandle(ref, () => ({ sendEmail: handleSendEmail }))
 
   function handleAddAttachment() { fileInputRef.current?.click() }
 
@@ -56,7 +62,7 @@ export function EmailLetterPanel({ screenshotAttachments = [] }: { screenshotAtt
   }
 
   async function handleSendEmail() {
-    if (!data.recipientEmail) { setSendStatus("error"); setSendError("No recipient email address set."); return }
+    if (!to) { setSendStatus("error"); setSendError("No recipient email address set."); return }
     setSendStatus("sending"); setSendError("")
     try {
       const screenshotAttachmentData = screenshotAttachments
@@ -66,7 +72,10 @@ export function EmailLetterPanel({ screenshotAttachments = [] }: { screenshotAtt
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          to: data.recipientEmail, cc: ccEmails || undefined, subject: emailSubject,
+          to,
+          from,
+          cc: cc || undefined,
+          subject,
           html: [
             `<p>Dear ${data.recipientSalutation} ${data.recipientLastName},</p>`,
             `<p>Please find enclosed the referral letter for your patient <strong>${data.patientName}</strong>.</p>`,
@@ -90,26 +99,53 @@ export function EmailLetterPanel({ screenshotAttachments = [] }: { screenshotAtt
       </div>
       <div className="flex flex-col gap-2 p-3">
         <div>
-          <Label htmlFor="emailSubject" className="text-xs text-muted-foreground">Email Subject</Label>
-          <Input id="emailSubject" value={emailSubject} readOnly className="h-8 bg-muted/50 text-xs text-foreground" placeholder="Subject will auto-populate as you fill in the letter" />
+          <Label htmlFor="emailSubject" className="text-xs text-muted-foreground">Subject</Label>
+          <Input
+            id="emailSubject"
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+            className="h-8 text-xs"
+            placeholder="Subject"
+          />
         </div>
         <div className="flex items-end gap-3">
           <div className="w-2/5">
-            <Label htmlFor="emailTo" className="text-xs text-muted-foreground">To (Recipient)</Label>
-            <Input id="emailTo" value={data.recipientEmail} readOnly className="h-8 bg-muted/50 text-xs text-foreground" placeholder="No recipient email" />
+            <Label htmlFor="emailTo" className="text-xs text-muted-foreground">To</Label>
+            <Input
+              id="emailTo"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+              className="h-8 text-xs"
+              placeholder="Recipient email"
+            />
+          </div>
+          <div className="w-2/5">
+            <Label htmlFor="emailFrom" className="text-xs text-muted-foreground">From</Label>
+            <Input
+              id="emailFrom"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+              className="h-8 text-xs"
+              placeholder="Sender email"
+            />
           </div>
           <div className="flex-1">
-            <Label htmlFor="emailCC" className="text-xs text-muted-foreground">CC (Sender & 2nd Recipient)</Label>
-            <Input id="emailCC" value={ccEmails} readOnly className="h-8 bg-muted/50 text-xs text-foreground" placeholder="No CC emails" />
+            <Label htmlFor="emailCC" className="text-xs text-muted-foreground">CC</Label>
+            <Input
+              id="emailCC"
+              value={cc}
+              onChange={(e) => setCC(e.target.value)}
+              className="h-8 text-xs"
+              placeholder="CC emails (comma-separated)"
+            />
           </div>
         </div>
-        <p className="text-[11px] text-muted-foreground">replies to: {data.senderEmail || "—"}</p>
         <div>
           <Label className="text-xs text-muted-foreground">Attachments</Label>
           <div className="mt-1 flex flex-col gap-1.5">
             <div className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs text-foreground">
               <Paperclip className="h-3 w-3 flex-shrink-0 text-primary" />
-              <span className="truncate">{emailSubject ? `${emailSubject}.pdf` : "Letter.pdf"}</span>
+              <span className="truncate">{subject ? `${subject}.pdf` : "Letter.pdf"}</span>
             </div>
             {attachments.map((file, index) => (
               <div key={`${file.name}-${index}`} className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs text-foreground">
@@ -133,14 +169,9 @@ export function EmailLetterPanel({ screenshotAttachments = [] }: { screenshotAtt
             </Button>
           </div>
         </div>
-        <div className="flex items-center gap-3 pt-1">
-          <Button onClick={handleSendEmail} disabled={sendStatus === "sending"} className="h-8 text-xs">
-            {sendStatus === "sending" ? <><Loader2 className="mr-1 h-3 w-3 animate-spin" />Sending...</> : <><Send className="mr-1 h-3 w-3" />Send Email</>}
-          </Button>
-          {sendStatus === "success" && <span className="flex items-center gap-1 text-xs text-green-600"><CheckCircle className="h-3 w-3" /> Email sent successfully!</span>}
-          {sendStatus === "error" && <span className="flex items-center gap-1 text-xs text-red-500"><AlertCircle className="h-3 w-3" /> {sendError}</span>}
-        </div>
+        {sendStatus === "success" && <p className="flex items-center gap-1 text-xs text-green-600 pt-1"><CheckCircle className="h-3 w-3" /> Email sent successfully!</p>}
+        {sendStatus === "error" && <p className="flex items-center gap-1 text-xs text-red-500 pt-1"><AlertCircle className="h-3 w-3" /> {sendError}</p>}
       </div>
     </div>
   )
-}
+})

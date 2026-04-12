@@ -27,6 +27,7 @@ export interface User {
   email: string
   provider_number: string
   ahpra_number: string
+  signature_image?: string
 }
 
 type Mode = "login" | "signup" | "forgot"

@@ -170,10 +170,9 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
   }, [data.recipientSalutation, data.recipientFirstName, data.recipientLastName, data.recipientClinicName, data.recipientClinicAddressLine1, data.recipientClinicAddressLine2, data.recipientEmail, data.cc2Salutation, data.cc2FirstName, data.cc2LastName, data.cc2ClinicName, data.cc2ClinicAddressLine1, data.cc2ClinicAddressLine2, data.cc2Email, data.date, data.patientName, data.patientDOB, data.patientAddressLine1, data.patientAddressLine2, data.patientPhone, data.body, data.signatureImage, data.senderPostNominals, data.senderProviderNumber, data.senderSpeciality, senderFullName])
 
   
- useEffect(() => {
+  useEffect(() => {
     calculatePages()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.body, data.date, data.patientName, data.recipientFirstName, data.recipientLastName, data.senderFirstName, data.senderLastName, data.senderSalutation, data.signatureImage, data.senderPostNominals, data.senderProviderNumber, data.senderSpeciality, data.recipientSalutation, data.recipientClinicName, data.recipientClinicAddressLine1, data.recipientClinicAddressLine2, data.recipientEmail, data.cc2FirstName, data.cc2LastName, data.cc2Salutation, data.cc2ClinicName, data.cc2ClinicAddressLine1, data.cc2ClinicAddressLine2, data.cc2Email, data.patientDOB, data.patientAddressLine1, data.patientAddressLine2, data.patientPhone])
+  }, [calculatePages])
   
   // Render pages on canvas
   useEffect(() => {

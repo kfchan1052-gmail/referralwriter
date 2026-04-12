@@ -97,7 +97,7 @@ const defaultData: LetterData = {
     year: "numeric",
   }),
   body: "",
-  signatureImage: `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3003"}/public/images/signature.jpg`,
+  signatureImage: "",
   footerStyle: "standard",
   headerStyle: "classic",
 }
@@ -128,6 +128,7 @@ export function LetterProvider({ children, user }: { children: ReactNode; user?:
         senderPhone: user.phone || defaultData.senderPhone,
         senderEmail: user.email || defaultData.senderEmail,
         senderProviderNumber: user.provider_number || defaultData.senderProviderNumber,
+        signatureImage: user.signature_image || "",
       }
     }
     return defaultData
