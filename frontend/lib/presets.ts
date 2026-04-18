@@ -24,6 +24,7 @@ export interface LocationPreset {
   post_code: string | null
   address_line1: string | null
   address_line2: string | null
+  website: string | null
 }
 
 // ── Human-readable address from a preset ─────────────────────────────────────

@@ -77,15 +77,18 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
     if (data.recipientEmail) allLines.push(data.recipientEmail)
     if (data.recipientFirstName || data.recipientClinicName) allLines.push("")
 
-    // CC 2nd Recipient
-    if (data.cc2FirstName || data.cc2LastName) {
-      const cc2Sal = data.cc2Salutation ? `${data.cc2Salutation} ` : ""
-      allLines.push(`CC: ${cc2Sal}${data.cc2FirstName} ${data.cc2LastName}`.trim())
-      if (data.cc2ClinicName) allLines.push(data.cc2ClinicName)
-      if (data.cc2ClinicAddressLine1) allLines.push(data.cc2ClinicAddressLine1)
-      if (data.cc2ClinicAddressLine2) allLines.push(data.cc2ClinicAddressLine2)
-      if (data.cc2Email) allLines.push(data.cc2Email)
-      allLines.push("")
+    // CC Recipients (slots 1–4)
+    const d = data as unknown as Record<string, string>
+    for (const slot of ["cc1", "cc2", "cc3", "cc4"]) {
+      if (d[`${slot}FirstName`] || d[`${slot}LastName`]) {
+        const sal = d[`${slot}Salutation`] ? `${d[`${slot}Salutation`]} ` : ""
+        allLines.push(`CC: ${sal}${d[`${slot}FirstName`]} ${d[`${slot}LastName`]}`.trim())
+        if (d[`${slot}ClinicName`]) allLines.push(d[`${slot}ClinicName`])
+        if (d[`${slot}ClinicAddressLine1`]) allLines.push(d[`${slot}ClinicAddressLine1`])
+        if (d[`${slot}ClinicAddressLine2`]) allLines.push(d[`${slot}ClinicAddressLine2`])
+        if (d[`${slot}Email`]) allLines.push(d[`${slot}Email`])
+        allLines.push("")
+      }
     }
 
     // Date
@@ -168,7 +171,7 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
 
     if (pageArray.length === 0) pageArray.push([])
     setPages(pageArray)
-  }, [data.recipientSalutation, data.recipientFirstName, data.recipientLastName, data.recipientClinicName, data.recipientClinicAddressLine1, data.recipientClinicAddressLine2, data.recipientEmail, data.cc2Salutation, data.cc2FirstName, data.cc2LastName, data.cc2ClinicName, data.cc2ClinicAddressLine1, data.cc2ClinicAddressLine2, data.cc2Email, data.date, data.patientName, data.patientDOB, data.patientAddressLine1, data.patientAddressLine2, data.patientPhone, data.body, data.signatureImage, data.senderPostNominals, data.senderProviderNumber, data.senderSpeciality, senderFullName])
+  }, [data.recipientSalutation, data.recipientFirstName, data.recipientLastName, data.recipientClinicName, data.recipientClinicAddressLine1, data.recipientClinicAddressLine2, data.recipientEmail, data.cc1Salutation, data.cc1FirstName, data.cc1LastName, data.cc1ClinicName, data.cc1ClinicAddressLine1, data.cc1ClinicAddressLine2, data.cc1Email, data.cc2Salutation, data.cc2FirstName, data.cc2LastName, data.cc2ClinicName, data.cc2ClinicAddressLine1, data.cc2ClinicAddressLine2, data.cc2Email, data.cc3Salutation, data.cc3FirstName, data.cc3LastName, data.cc3ClinicName, data.cc3ClinicAddressLine1, data.cc3ClinicAddressLine2, data.cc3Email, data.cc4Salutation, data.cc4FirstName, data.cc4LastName, data.cc4ClinicName, data.cc4ClinicAddressLine1, data.cc4ClinicAddressLine2, data.cc4Email, data.date, data.patientName, data.patientDOB, data.patientAddressLine1, data.patientAddressLine2, data.patientPhone, data.body, data.signatureImage, data.senderPostNominals, data.senderProviderNumber, data.senderSpeciality, senderFullName])
 
   
   useEffect(() => {

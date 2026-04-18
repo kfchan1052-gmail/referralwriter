@@ -12,6 +12,7 @@ export interface LetterData {
   senderSpeciality: string
   senderAhpraNumber: string
   senderClinicName: string
+  senderWebsite: string
   senderAddressLine1: string
   senderAddressLine2: string
   senderPhone: string
@@ -27,7 +28,15 @@ export interface LetterData {
   recipientClinicAddressLine2: string
   recipientPhone: string
   recipientEmail: string
-  // CC 2nd Recipient
+  // CC Recipients (slots 1–4)
+  cc1Salutation: string
+  cc1FirstName: string
+  cc1LastName: string
+  cc1Speciality: string
+  cc1ClinicName: string
+  cc1ClinicAddressLine1: string
+  cc1ClinicAddressLine2: string
+  cc1Email: string
   cc2Salutation: string
   cc2FirstName: string
   cc2LastName: string
@@ -37,6 +46,22 @@ export interface LetterData {
   cc2ClinicAddressLine2: string
   cc2Phone: string
   cc2Email: string
+  cc3Salutation: string
+  cc3FirstName: string
+  cc3LastName: string
+  cc3Speciality: string
+  cc3ClinicName: string
+  cc3ClinicAddressLine1: string
+  cc3ClinicAddressLine2: string
+  cc3Email: string
+  cc4Salutation: string
+  cc4FirstName: string
+  cc4LastName: string
+  cc4Speciality: string
+  cc4ClinicName: string
+  cc4ClinicAddressLine1: string
+  cc4ClinicAddressLine2: string
+  cc4Email: string
   // Patient
   patientName: string
   patientDOB: string
@@ -65,6 +90,7 @@ const defaultData: LetterData = {
   senderSpeciality: "",
   senderAhpraNumber: "",
   senderClinicName: "",
+  senderWebsite: "",
   senderAddressLine1: "",
   senderAddressLine2: "",
   senderPhone: "",
@@ -79,6 +105,14 @@ const defaultData: LetterData = {
   recipientClinicAddressLine2: "",
   recipientPhone: "",
   recipientEmail: "",
+  cc1Salutation: "Dr",
+  cc1FirstName: "",
+  cc1LastName: "",
+  cc1Speciality: "",
+  cc1ClinicName: "",
+  cc1ClinicAddressLine1: "",
+  cc1ClinicAddressLine2: "",
+  cc1Email: "",
   cc2Salutation: "Dr",
   cc2FirstName: "",
   cc2LastName: "",
@@ -88,6 +122,22 @@ const defaultData: LetterData = {
   cc2ClinicAddressLine2: "",
   cc2Phone: "",
   cc2Email: "",
+  cc3Salutation: "Dr",
+  cc3FirstName: "",
+  cc3LastName: "",
+  cc3Speciality: "",
+  cc3ClinicName: "",
+  cc3ClinicAddressLine1: "",
+  cc3ClinicAddressLine2: "",
+  cc3Email: "",
+  cc4Salutation: "Dr",
+  cc4FirstName: "",
+  cc4LastName: "",
+  cc4Speciality: "",
+  cc4ClinicName: "",
+  cc4ClinicAddressLine1: "",
+  cc4ClinicAddressLine2: "",
+  cc4Email: "",
   patientName: "",
   patientDOB: "",
   patientAddressLine1: "",

@@ -787,6 +787,10 @@ async function runSchemaMigrations() {
   // address_line1 / address_line2: free-form alternatives to the structured street fields
   await db.query(`ALTER TABLE practice ADD COLUMN IF NOT EXISTS address_line1 TEXT`);
   await db.query(`ALTER TABLE practice ADD COLUMN IF NOT EXISTS address_line2 TEXT`);
+  await db.query(`ALTER TABLE practice ADD COLUMN IF NOT EXISTS website TEXT`);
+
+  // ── contact_details additions (continued) ────────────────────────────────
+  await db.query(`ALTER TABLE contact_details ADD COLUMN IF NOT EXISTS website TEXT`);
 
   // ── FK constraint fixes ───────────────────────────────────────────────────
   // firebase_users.practitioner_id: change to ON DELETE SET NULL so deleting a
@@ -1030,7 +1034,8 @@ function presetSelectSql(extraWhere = "") {
       c.firebase_uid, c.practitioner_email, c.practitioner_phone_no,
       pr.practice_name, pr.phone_no, pr.practice_email, pr.fax,
       pr.unit_level, pr.street_no, pr.street_name, pr.street_type,
-      pr.suburb, pr.state, pr.post_code, pr.address_line1, pr.address_line2
+      pr.suburb, pr.state, pr.post_code, pr.address_line1, pr.address_line2,
+      pr.website
     FROM contact_details c
     JOIN practice pr ON pr.practice_id = c.practice_id
     ${extraWhere}
@@ -1048,7 +1053,7 @@ firebaseAuthRouter.post("/locations", requireFirebaseAuth, async (req, res) => {
     // Practice fields
     practice_name, street_no, street_name, street_type, unit_level,
     suburb, state, post_code, phone_no, practice_email, fax,
-    address_line1, address_line2,
+    address_line1, address_line2, website,
     // Contact fields
     practitioner_email, practitioner_phone_no,
   } = req.body;
@@ -1117,15 +1122,15 @@ firebaseAuthRouter.post("/locations", requireFirebaseAuth, async (req, res) => {
         INSERT INTO practice
           (practice_name, street_no, street_name, street_type, unit_level,
            suburb, state, post_code, phone_no, practice_email, fax,
-           address_line1, address_line2)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+           address_line1, address_line2, website)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
         RETURNING practice_id
       `, [
         practice_name  || null, street_no      || null, street_name  || null,
         street_type    || null, unit_level      || null, suburb       || null,
         state          || null, post_code       || null, phone_no     || null,
         practice_email || null, fax             || null,
-        address_line1  || null, address_line2   || null,
+        address_line1  || null, address_line2   || null, website      || null,
       ]);
       practice_id = newPractice.rows[0].practice_id;
     }
@@ -1218,7 +1223,7 @@ firebaseAuthRouter.put("/locations/:practice_id", requireFirebaseAuth, async (re
     // Practice fields that can be updated
     practice_name, street_no, street_name, street_type, unit_level,
     suburb, state, post_code, phone_no, practice_email, fax,
-    address_line1, address_line2,
+    address_line1, address_line2, website,
     // Contact fields
     practitioner_email, practitioner_phone_no,
   } = req.body;
@@ -1283,14 +1288,15 @@ firebaseAuthRouter.put("/locations/:practice_id", requireFirebaseAuth, async (re
         practice_email = COALESCE($10, practice_email),
         fax            = COALESCE($11, fax),
         address_line1  = COALESCE($12, address_line1),
-        address_line2  = COALESCE($13, address_line2)
-      WHERE practice_id = $14
+        address_line2  = COALESCE($13, address_line2),
+        website        = COALESCE($14, website)
+      WHERE practice_id = $15
     `, [
       practice_name  ?? null, street_no      ?? null, street_name  ?? null,
       street_type    ?? null, unit_level      ?? null, suburb       ?? null,
       state          ?? null, post_code       ?? null, phone_no     ?? null,
       practice_email ?? null, fax             ?? null,
-      address_line1  ?? null, address_line2   ?? null,
+      address_line1  ?? null, address_line2   ?? null, website      ?? null,
       practice_id,
     ]);
 

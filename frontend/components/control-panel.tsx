@@ -16,7 +16,6 @@ import {
 } from "@/components/ui/select"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   Mic,
   Search,
@@ -81,6 +80,9 @@ const SAVED_RECIPIENTS = [
   },
 ]
 
+type CCSlot = "cc1" | "cc2" | "cc3" | "cc4"
+const CC_SLOTS: CCSlot[] = ["cc1", "cc2", "cc3", "cc4"]
+
 export function ControlPanel() {
   const { data, updateField } = useLetterData()
   const router = useRouter()
@@ -89,8 +91,9 @@ export function ControlPanel() {
   const [isDictatingPatient, setIsDictatingPatient] = useState(false)
   const [isEditingUserInfo, setIsEditingUserInfo] = useState(false)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
-  const [isCC2SearchOpen, setIsCC2SearchOpen] = useState(false)
-  const [showCC2, setShowCC2] = useState(false)
+  const [extraRecipients, setExtraRecipients] = useState<CCSlot[]>([])
+  const [openCC, setOpenCC] = useState<Partial<Record<CCSlot, boolean>>>({})
+  const [ccSearchSlot, setCCSearchSlot] = useState<CCSlot | null>(null)
 
   const [senderSearchOpen, setSenderSearchOpen] = useState(false)
   const [senderSearchInitial, setSenderSearchInitial] = useState<SenderSearchInitial>({})
@@ -104,7 +107,6 @@ export function ControlPanel() {
   const [openDate, setOpenDate]                       = useState(false)
   const [openRecipient, setOpenRecipient]             = useState(false)
   const [openPatient, setOpenPatient]                 = useState(false)
-  const [openBody, setOpenBody]                       = useState(true)
   const [openStyles, setOpenStyles]                   = useState(false)
   const [savedSignatureDataUrl, setSavedSignatureDataUrl] = useState<string>("")
   const [isPolishingBody, setIsPolishingBody] = useState(false)
@@ -180,6 +182,7 @@ export function ControlPanel() {
     updateField("senderAddressLine2",  p.address_line2 || [p.suburb, p.state, p.post_code].filter(Boolean).join(" ") || "")
     updateField("senderPhone",         p.phone_no || p.practitioner_phone_no || "")
     updateField("senderEmail",         p.practice_email || p.practitioner_email || "")
+    updateField("senderWebsite",       p.website || "")
   }
 
   function handlePresetChange(practiceIdStr: string) {
@@ -229,30 +232,29 @@ export function ControlPanel() {
     }
   }
 
-  function clearCC2Fields() {
-    updateField("cc2Salutation", "")
-    updateField("cc2FirstName", "")
-    updateField("cc2LastName", "")
-    updateField("cc2Speciality", "")
-    updateField("cc2ClinicName", "")
-    updateField("cc2ClinicAddressLine1", "")
-    updateField("cc2ClinicAddressLine2", "")
-    updateField("cc2Phone", "")
-    updateField("cc2Email", "")
+  function handleCCSelect(slot: CCSlot, result: any) {
+    updateField(`${slot}Salutation` as any, result.salutation || "Dr")
+    updateField(`${slot}FirstName` as any, result.first_name || "")
+    updateField(`${slot}LastName` as any, result.last_name || "")
+    updateField(`${slot}Speciality` as any, result.speciality || "")
+    updateField(`${slot}ClinicName` as any, result.practice_name || "")
+    updateField(`${slot}ClinicAddressLine1` as any,
+      [result.street_no, result.street_name, result.street_type].filter(Boolean).join(" "))
+    updateField(`${slot}ClinicAddressLine2` as any,
+      [result.suburb, result.post_code].filter(Boolean).join(" "))
+    updateField(`${slot}Email` as any, result.practitioner_email || "")
   }
 
-  function handleCC2Select(result: any) {
-    updateField("cc2Salutation", result.salutation || "Dr")
-    updateField("cc2FirstName", result.first_name || "")
-    updateField("cc2LastName", result.last_name || "")
-    updateField("cc2Speciality", result.speciality || "")
-    updateField("cc2ClinicName", result.practice_name || "")
-    updateField("cc2ClinicAddressLine1",
-      [result.street_no, result.street_name, result.street_type].filter(Boolean).join(" "))
-    updateField("cc2ClinicAddressLine2",
-      [result.suburb, result.post_code].filter(Boolean).join(" "))
-    updateField("cc2Phone", result.practitioner_phone_no || "")
-    updateField("cc2Email", result.practitioner_email || "")
+  function clearCCSlot(slot: CCSlot) {
+    const fields = ["Salutation","FirstName","LastName","Speciality","ClinicName","ClinicAddressLine1","ClinicAddressLine2","Email"]
+    fields.forEach(f => updateField(`${slot}${f}` as any, ""))
+  }
+
+  function addRecipient() {
+    const next = CC_SLOTS.find(s => !extraRecipients.includes(s))
+    if (!next) return
+    setExtraRecipients(prev => [...prev, next])
+    setOpenCC(prev => ({ ...prev, [next]: true }))
   }
 
   function handleRecipientSelect(result: any) {
@@ -648,6 +650,11 @@ export function ControlPanel() {
                   onChange={e => updateField("senderClinicName", e.target.value)} placeholder="Clinic name" />
               </div>
               <div>
+                <Label htmlFor="senderWebsite" className="text-xs text-muted-foreground">Practice Website</Label>
+                <Input id="senderWebsite" value={data.senderWebsite}
+                  onChange={e => updateField("senderWebsite", e.target.value)} placeholder="e.g. www.yourclinic.com.au" />
+              </div>
+              <div>
                 <Label htmlFor="senderAddressLine1" className="text-xs text-muted-foreground">Address Line 1</Label>
                 <Input id="senderAddressLine1" value={data.senderAddressLine1}
                   onChange={e => updateField("senderAddressLine1", e.target.value)} placeholder="Address line 1" />
@@ -724,10 +731,10 @@ export function ControlPanel() {
 
           <Separator />
 
-          {/* Recipient Information */}
+          {/* Recipient */}
           <section>
             <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenRecipient(o => !o)}>
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Recipient Information</Label>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Recipient</Label>
               <div className="flex items-center gap-1">
                 <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => { e.stopPropagation(); setIsSearchOpen(true) }}>
                   <Search className="mr-1 h-3 w-3" />
@@ -736,6 +743,17 @@ export function ControlPanel() {
                 {openRecipient ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
               </div>
             </button>
+            {!openRecipient && [data.recipientSalutation, data.recipientFirstName, data.recipientLastName, data.recipientSpeciality, data.recipientClinicName].some(Boolean) && (
+              <button className="w-full text-left mt-1" onClick={() => setOpenRecipient(true)}>
+                <p className="text-sm font-medium text-foreground leading-snug">
+                  {[data.recipientSalutation, data.recipientFirstName, data.recipientLastName].filter(Boolean).join(" ")}
+                  {data.recipientSpeciality ? ` — ${data.recipientSpeciality}` : ""}
+                </p>
+                {data.recipientClinicName && (
+                  <p className="text-xs text-muted-foreground mt-0.5">{data.recipientClinicName}</p>
+                )}
+              </button>
+            )}
             {openRecipient && <div className="flex flex-col gap-2 mt-2">
               <div>
                 <Label className="text-xs text-muted-foreground">Select Recipient</Label>
@@ -846,122 +864,142 @@ export function ControlPanel() {
                 />
               </div>
 
-              {/* CC 2nd Recipient toggle */}
-              <div className="flex items-center gap-2 pt-1">
-                <Checkbox
-                  id="showCC2"
-                  checked={showCC2}
-                  onCheckedChange={(checked) => {
-                    const on = checked === true
-                    setShowCC2(on)
-                    if (!on) clearCC2Fields()
-                  }}
-                />
-                <Label htmlFor="showCC2" className="text-xs text-muted-foreground cursor-pointer">CC 2nd Recipient</Label>
-                {showCC2 && (
-                  <Button variant="ghost" size="sm" className="ml-auto h-6 px-2" onClick={() => setIsCC2SearchOpen(true)}>
-                    <Search className="mr-1 h-3 w-3" />
-                    <span className="text-xs">Search</span>
-                  </Button>
-                )}
-              </div>
-
-              {showCC2 && (
-                <div className="flex flex-col gap-2 border-l-2 border-border pl-3">
-                  <div>
-                    <Label className="text-xs text-muted-foreground">Salutation</Label>
-                    <Select
-                      value={data.cc2Salutation}
-                      onValueChange={(val) => updateField("cc2Salutation", val === "None" ? "" : val)}
+              {/* Extra CC Recipients */}
+              {extraRecipients.map((slot) => {
+                const isOpen = openCC[slot] ?? false
+                const d = data as unknown as Record<string, string>
+                const displayName = [d[`${slot}Salutation`], d[`${slot}FirstName`], d[`${slot}LastName`]].filter(Boolean).join(" ") || "New Recipient"
+                const slotColors: Record<CCSlot, { bg: string; text: string }> = {
+                  cc1: { bg: "#dbeafe", text: "#1e3a5f" },
+                  cc2: { bg: "#dcfce7", text: "#14532d" },
+                  cc3: { bg: "#fef9c3", text: "#713f12" },
+                  cc4: { bg: "#fce7f3", text: "#6d1b3b" },
+                }
+                const { bg, text } = slotColors[slot]
+                return (
+                  <div key={slot} className="border-l-2 border-border pl-3 mt-2">
+                    <div
+                      className="flex items-center justify-between px-2 py-1 rounded cursor-pointer"
+                      style={{ backgroundColor: bg }}
+                      onClick={() => setOpenCC(prev => ({ ...prev, [slot]: !prev[slot] }))}
                     >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select salutation" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="None">None</SelectItem>
-                        <SelectItem value="Dr">Dr</SelectItem>
-                        <SelectItem value="Mr">Mr</SelectItem>
-                        <SelectItem value="Professor">Professor</SelectItem>
-                        <SelectItem value="Associate Professor">Associate Professor</SelectItem>
-                        <SelectItem value="Mrs">Mrs</SelectItem>
-                        <SelectItem value="Ms">Ms</SelectItem>
-                        <SelectItem value="Miss">Miss</SelectItem>
-                      </SelectContent>
-                    </Select>
+                      <span className="text-xs font-medium" style={{ color: text }}>{displayName}</span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          className="h-6 px-2 flex items-center gap-1 rounded hover:bg-black/10 text-xs font-medium"
+                          style={{ color: text }}
+                          onClick={(e) => { e.stopPropagation(); setCCSearchSlot(slot) }}
+                        >
+                          <Search className="h-3 w-3" />
+                          Search
+                        </button>
+                        <button
+                          type="button"
+                          className="h-6 w-6 flex items-center justify-center rounded hover:bg-black/10"
+                          style={{ color: text }}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            clearCCSlot(slot)
+                            setExtraRecipients(prev => prev.filter(s => s !== slot))
+                            setOpenCC(prev => { const n = { ...prev }; delete n[slot]; return n })
+                          }}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                        {isOpen ? <ChevronUp className="h-3 w-3" style={{ color: text }} /> : <ChevronDown className="h-3 w-3" style={{ color: text }} />}
+                      </div>
+                    </div>
+                    {isOpen && (
+                      <div className="flex flex-col gap-2 mt-2">
+                        <div>
+                          <Label className="text-xs text-muted-foreground">Salutation</Label>
+                          <Select
+                            value={d[`${slot}Salutation`]}
+                            onValueChange={(val) => updateField(`${slot}Salutation` as any, val === "None" ? "" : val)}
+                          >
+                            <SelectTrigger><SelectValue placeholder="Select salutation" /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="None">None</SelectItem>
+                              <SelectItem value="Dr">Dr</SelectItem>
+                              <SelectItem value="Mr">Mr</SelectItem>
+                              <SelectItem value="Professor">Professor</SelectItem>
+                              <SelectItem value="Associate Professor">Associate Professor</SelectItem>
+                              <SelectItem value="Mrs">Mrs</SelectItem>
+                              <SelectItem value="Ms">Ms</SelectItem>
+                              <SelectItem value="Miss">Miss</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div>
+                          <Label className="text-xs text-muted-foreground">First Name</Label>
+                          <Input
+                            value={d[`${slot}FirstName`]}
+                            onChange={(e) => updateField(`${slot}FirstName` as any, e.target.value)}
+                            placeholder="First name"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-muted-foreground">Last Name</Label>
+                          <Input
+                            value={d[`${slot}LastName`]}
+                            onChange={(e) => updateField(`${slot}LastName` as any, e.target.value)}
+                            placeholder="Last name"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-muted-foreground">Speciality / Profession</Label>
+                          <Input
+                            value={d[`${slot}Speciality`]}
+                            onChange={(e) => updateField(`${slot}Speciality` as any, e.target.value)}
+                            placeholder="Speciality or profession"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-muted-foreground">Clinic Name / Department Name</Label>
+                          <Input
+                            value={d[`${slot}ClinicName`]}
+                            onChange={(e) => updateField(`${slot}ClinicName` as any, e.target.value)}
+                            placeholder="Clinic name"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-muted-foreground">Clinic Address Line 1</Label>
+                          <Input
+                            value={d[`${slot}ClinicAddressLine1`]}
+                            onChange={(e) => updateField(`${slot}ClinicAddressLine1` as any, e.target.value)}
+                            placeholder="Address line 1"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-muted-foreground">Clinic Address Line 2</Label>
+                          <Input
+                            value={d[`${slot}ClinicAddressLine2`]}
+                            onChange={(e) => updateField(`${slot}ClinicAddressLine2` as any, e.target.value)}
+                            placeholder="Address line 2"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-muted-foreground">Email</Label>
+                          <Input
+                            value={d[`${slot}Email`]}
+                            onChange={(e) => updateField(`${slot}Email` as any, e.target.value)}
+                            placeholder="Email address"
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div>
-                    <Label htmlFor="cc2FirstName" className="text-xs text-muted-foreground">First Name</Label>
-                    <Input
-                      id="cc2FirstName"
-                      value={data.cc2FirstName}
-                      onChange={(e) => updateField("cc2FirstName", e.target.value)}
-                      placeholder="First name"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="cc2LastName" className="text-xs text-muted-foreground">Last Name</Label>
-                    <Input
-                      id="cc2LastName"
-                      value={data.cc2LastName}
-                      onChange={(e) => updateField("cc2LastName", e.target.value)}
-                      placeholder="Last name"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="cc2Speciality" className="text-xs text-muted-foreground">Speciality / Profession</Label>
-                    <Input
-                      id="cc2Speciality"
-                      value={data.cc2Speciality}
-                      onChange={(e) => updateField("cc2Speciality", e.target.value)}
-                      placeholder="Speciality or profession"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="cc2ClinicName" className="text-xs text-muted-foreground">Clinic Name / Department Name</Label>
-                    <Input
-                      id="cc2ClinicName"
-                      value={data.cc2ClinicName}
-                      onChange={(e) => updateField("cc2ClinicName", e.target.value)}
-                      placeholder="Clinic name"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="cc2ClinicAddressLine1" className="text-xs text-muted-foreground">Clinic Address Line 1</Label>
-                    <Input
-                      id="cc2ClinicAddressLine1"
-                      value={data.cc2ClinicAddressLine1}
-                      onChange={(e) => updateField("cc2ClinicAddressLine1", e.target.value)}
-                      placeholder="Address line 1"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="cc2ClinicAddressLine2" className="text-xs text-muted-foreground">Clinic Address Line 2</Label>
-                    <Input
-                      id="cc2ClinicAddressLine2"
-                      value={data.cc2ClinicAddressLine2}
-                      onChange={(e) => updateField("cc2ClinicAddressLine2", e.target.value)}
-                      placeholder="Address line 2"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="cc2Phone" className="text-xs text-muted-foreground">Phone</Label>
-                    <Input
-                      id="cc2Phone"
-                      value={data.cc2Phone}
-                      onChange={(e) => updateField("cc2Phone", e.target.value)}
-                      placeholder="Phone number"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="cc2Email" className="text-xs text-muted-foreground">Email</Label>
-                    <Input
-                      id="cc2Email"
-                      value={data.cc2Email}
-                      onChange={(e) => updateField("cc2Email", e.target.value)}
-                      placeholder="Email address"
-                    />
-                  </div>
-                </div>
+                )
+              })}
+              {extraRecipients.length < 4 && (
+                <button
+                  type="button"
+                  className="w-full text-left text-xs text-muted-foreground hover:text-foreground pt-2"
+                  onClick={addRecipient}
+                >
+                  + Add Recipient
+                </button>
               )}
             </div>
             }
@@ -1048,14 +1086,14 @@ export function ControlPanel() {
 
           {/* Body */}
           <section>
-            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenBody(o => !o)}>
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Body</Label>
+            <div className="w-full flex items-center justify-between py-1">
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Body</Label>
               <div className="flex items-center gap-1">
                 <Button
                   variant={isDictatingBody ? "default" : "ghost"}
                   size="sm"
                   className={`h-6 px-2 ${isDictatingBody ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}`}
-                  onClick={e => { e.stopPropagation(); startBodyDictation() }}
+                  onClick={() => startBodyDictation()}
                 >
                   {isDictatingBody
                     ? <><span className="mr-1.5 h-2 w-2 rounded-full bg-white animate-pulse inline-block" /><span className="text-xs">Listening…</span></>
@@ -1063,7 +1101,7 @@ export function ControlPanel() {
                   }
                 </Button>
                 <Button variant="ghost" size="sm" className="h-6 px-2 text-violet-600 hover:text-violet-700 hover:bg-violet-50"
-                  onClick={e => { e.stopPropagation(); handlePolishBody() }}
+                  onClick={() => handlePolishBody()}
                   disabled={isPolishingBody || isDictatingBody}
                   title="Polish body text with AI">
                   {isPolishingBody
@@ -1072,22 +1110,19 @@ export function ControlPanel() {
                   }
                 </Button>
                 <Button variant="ghost" size="sm" className="h-6 px-2 text-muted-foreground hover:text-destructive"
-                  onClick={e => { e.stopPropagation(); handleClearBody() }} title="Clear body text">
+                  onClick={() => handleClearBody()} title="Clear body text">
                   <Trash2 className="mr-1 h-3 w-3" />
                   <span className="text-xs">Clear</span>
                 </Button>
-                {openBody ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
               </div>
-            </button>
-            {openBody && (
-              <Textarea
-                className="mt-2"
-                value={data.body}
-                onChange={(e) => updateField("body", e.target.value)}
-                placeholder="Enter the letter body text here, or use dictation..."
-                rows={6}
-              />
-            )}
+            </div>
+            <Textarea
+              className="mt-2"
+              value={data.body}
+              onChange={(e) => updateField("body", e.target.value)}
+              placeholder="Enter the letter body text here, or use dictation..."
+              rows={6}
+            />
           </section>
 
           <Separator />
@@ -1142,9 +1177,9 @@ export function ControlPanel() {
         onSelect={handleRecipientSelect}
       />
       <RecipientSearchDialog
-        open={isCC2SearchOpen}
-        onOpenChange={setIsCC2SearchOpen}
-        onSelect={handleCC2Select}
+        open={ccSearchSlot !== null}
+        onOpenChange={(open) => { if (!open) setCCSearchSlot(null) }}
+        onSelect={(result) => { if (ccSearchSlot) handleCCSelect(ccSearchSlot, result) }}
       />
 
 {/* Global Dictation Popup */}

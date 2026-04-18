@@ -37,15 +37,45 @@ export const EmailLetterPanel = forwardRef<EmailLetterPanelRef, { screenshotAtta
     setFrom(data.senderEmail)
   }, [data.senderEmail])
 
-  // Sync CC from sender email + CC2 recipient email
+  // Sync CC from sender email + all CC recipient emails
   useEffect(() => {
-    setCC([data.senderEmail, data.cc2Email].filter(Boolean).join(", "))
-  }, [data.senderEmail, data.cc2Email])
+    setCC([data.senderEmail, data.cc1Email, data.cc2Email, data.cc3Email, data.cc4Email].filter(Boolean).join(", "))
+  }, [data.senderEmail, data.cc1Email, data.cc2Email, data.cc3Email, data.cc4Email])
 
-  // Sync SUBJECT from patient name
+  // Sync SUBJECT from recipient, CC slots, patient, and date
   useEffect(() => {
-    setSubject(data.patientName ? `Referral Letter - ${data.patientName}` : "Referral Letter")
-  }, [data.patientName])
+    const recipientName = [data.recipientSalutation, data.recipientFirstName, data.recipientLastName].filter(Boolean).join(" ")
+    const attn = `ATTN: ${recipientName}`
+
+    const ccSlots = [
+      { sal: data.cc1Salutation, first: data.cc1FirstName, last: data.cc1LastName },
+      { sal: data.cc2Salutation, first: data.cc2FirstName, last: data.cc2LastName },
+      { sal: data.cc3Salutation, first: data.cc3FirstName, last: data.cc3LastName },
+      { sal: data.cc4Salutation, first: data.cc4FirstName, last: data.cc4LastName },
+    ].filter(s => s.first || s.last)
+
+    let ccPart = ""
+    if (ccSlots.length > 0) {
+      const ccNames = ccSlots.map(s => [s.sal, s.first, s.last].filter(Boolean).join(" "))
+      ccPart = `, CC: ${ccNames.join(", ")}`
+    }
+
+    let rePart = ""
+    if (data.patientName) {
+      rePart = ` - RE: ${data.patientName}`
+      if (data.patientDOB) rePart += ` DOB ${data.patientDOB}`
+      if (data.date) rePart += ` (Correspondence dated: ${data.date})`
+    }
+
+    setSubject(`${attn}${ccPart}${rePart}`)
+  }, [
+    data.recipientSalutation, data.recipientFirstName, data.recipientLastName,
+    data.cc1Salutation, data.cc1FirstName, data.cc1LastName,
+    data.cc2Salutation, data.cc2FirstName, data.cc2LastName,
+    data.cc3Salutation, data.cc3FirstName, data.cc3LastName,
+    data.cc4Salutation, data.cc4FirstName, data.cc4LastName,
+    data.patientName, data.patientDOB, data.date,
+  ])
 
   useImperativeHandle(ref, () => ({ sendEmail: handleSendEmail }))
 

@@ -1,11 +1,11 @@
 # CLAUDE.md
-timestamp: Saturday, 18/4/2026
+timestamp: Saturday, 18/4/2026 (updated)
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project Overview
 
-ReferralWriter AI is a medical referral letter generator for dental/medical practitioners. It has a **Next.js frontend** and an **Express/Node backend** running as separate processes. The database is **PostgreSQL hosted on Railway**. Authentication is handled entirely via **Firebase Authentication** (the old session-based auth has been removed from the active branch).
+ReferralWriter AI is a medical referral letter generator for dental/medical practitioners. It has a **Next.js frontend** and an **Express/Node backend** running as separate processes. The database is **PostgreSQL hosted on Railway**. Authentication is handled entirely via **Firebase Authentication** — session-based auth has been completely removed from `v2-development`.
 
 ## Running the App
 
@@ -111,7 +111,7 @@ FIREBASE_CLIENT_EMAIL=<service account client_email from Firebase console>
 FIREBASE_PRIVATE_KEY=<service account private_key from Firebase console>
 ```
 
-> **Note**: `SESSION_SECRET` is no longer required — session-based auth has been removed in `v2-development`.
+> **Note**: `SESSION_SECRET` is no longer required — session-based auth has been completely removed in `v2-development`. `express-session` and `connect-pg-simple` packages are also removed.
 
 > **Firebase Admin credentials**: Download the service account JSON from Firebase Console → Project Settings → Service Accounts → Generate new private key. Copy `client_email` and `private_key` into `.env`.
 
@@ -126,7 +126,11 @@ NEXT_PUBLIC_API_URL=http://localhost:3003
 
 ## Authentication (Firebase)
 
-Authentication is now entirely handled by **Firebase Authentication** (project: `dental-ref-writer`). The old `express-session` / `connect-pg-simple` session system has been removed from `v2-development`.
+Authentication is now entirely handled by **Firebase Authentication** (project: `dental-ref-writer`). The old `express-session` / `connect-pg-simple` session system has been completely removed from `v2-development`, including:
+- `express-session` and `connect-pg-simple` packages
+- `/api/auth/*` routes (login, logout, me, signup-request, update-profile)
+- `requireAuth` and `requireAdmin` session middleware
+- `frontend/components/login-page.tsx` (deleted)
 
 ### How it works
 1. **Frontend** authenticates with Firebase using `signInWithEmailAndPassword` or `createUserWithEmailAndPassword`.
@@ -198,7 +202,7 @@ cookie: {
 | GET | `/api/firebase-auth/me` | Firebase | Get own profile |
 | GET | `/api/firebase-auth/profile/:firebase_uid` | Firebase | Get profile by UID |
 | PUT | `/api/firebase-auth/update-profile` | Firebase | Update personal/professional details |
-| POST | `/api/firebase-auth/signature` | Firebase | Save signature image URL |
+| POST | `/api/firebase-auth/signature` | Firebase | Save signature image URL (Firebase Storage URL, not base64) |
 | GET | `/api/firebase-auth/locations` | Firebase | List user's practice locations (presets) |
 | POST | `/api/firebase-auth/locations` | Firebase | Add a practice location preset |
 | PUT | `/api/firebase-auth/locations/:id` | Firebase | Edit a practice location preset |
@@ -210,48 +214,87 @@ cookie: {
 
 ### Frontend (`/frontend/`)
 - **Next.js 13** (App Router), **TypeScript**, **Tailwind CSS**, **shadcn/ui** components
-- **`lib/letter-context.tsx`**: Central React Context (`LetterData`) holding all letter state including `colorScheme`.
+- **`lib/letter-context.tsx`**: Central React Context (`LetterData`) holding all letter state including `colorScheme`, `senderWebsite`, and cc1–cc4 recipient fields.
 - **`app/page.tsx`**: Main app. Checks Firebase auth state on load via `onAuthStateChanged`. Redirects to `/firebase-login` if unauthenticated, `/onboarding` if not yet onboarded.
 
 ### Frontend Pages and Routes
 | Route | File | Purpose |
 |-------|------|---------|
 | `/` | `app/page.tsx` | Main letter composer (requires auth) |
-| `/firebase-login` | `app/firebase-login/page.tsx` | Login and sign-up page |
+| `/firebase-login` | `app/firebase-login/page.tsx` | Login and sign-up page (Firebase Auth) |
 | `/firebase-login/reset-password` | `app/firebase-login/reset-password/page.tsx` | Password reset via Firebase email |
 | `/onboarding` | `app/onboarding/page.tsx` | First-time setup wizard (clinic details, first location) |
 | `/settings` | `app/settings/page.tsx` | User settings — Profile, Account, Information Presets, Subscription tabs |
 | `/speech-test` | `app/speech-test/page.tsx` | Development/testing page for speech recognition |
 
+### Settings Page Tab Structure (`/settings`)
+| Tab | Content |
+|-----|---------|
+| **Profile** | Personal Details (name, salutation, phone), Professional Details (speciality, AHPRA, provider number, post-nominals), Practice Details (clinic name, address), Signature editor (Use Saved / Draw modes, saves to Firebase Storage) |
+| **Account** | Change Password, Change Email, Danger Zone (delete account) |
+| **Information Presets** | Practice location preset management (add, edit, delete, set default, toggle searchable) |
+| **Subscription** | Subscription info (placeholder) |
+
 ### Key Frontend Components
-- **`components/control-panel.tsx`**: All form inputs. Collapsible sections: User Info, Sender Practice Location, Date, Recipient Information, Patient Information, Body, Styles. Deepgram + WebKit speech dictation. AI Polish button. Signature displayed read-only (edit in Settings).
-- **`components/letter-draft-panel.tsx`**: Renders letter as HTML Canvas (A4: 595x842px). PDF export via `getPages()`. Header and footer colours driven by `data.colorScheme` from `lib/color-schemes.ts`.
-- **`components/recipient-search-dialog.tsx`**: Calls `POST /api/search/recommend`. Live search with debouncing.
+- **`components/control-panel.tsx`**: All form inputs. See **Control Panel Sections** below for current section order and behaviour. Deepgram + WebKit speech dictation. AI Polish button.
+- **`components/letter-draft-panel.tsx`**: Renders letter as HTML Canvas (A4: 595x842px). PDF export via `getPages()`. Header and footer colours driven by `data.colorScheme` from `lib/color-schemes.ts`. Renders CC recipients cc1–cc4 dynamically (any slot with a name).
+- **`components/recipient-search-dialog.tsx`**: Calls `POST /api/search/recommend`. Live search with debouncing. Used by both the main RECIPIENT section and each extra CC recipient subsection.
 - **`components/admin-panel.tsx`**: User management (Admin role only — legacy panel).
 - **`components/preset-modal.tsx`**: Add/edit practice location presets.
 - **`components/sender-search-dialog.tsx`**: Search practitioners to populate sender fields.
 - **`components/sender-confirm-dialog.tsx`**: Confirms detected sender from dictation.
 - **`components/global-dictation-popup.tsx`**: Full-letter dictation flow using Deepgram.
-- **`components/signature-pad.tsx`**: Freehand canvas signature drawing component.
-- **`components/email-letter-panel.tsx`**: Compose and send letter by email.
+- **`components/signature-pad.tsx`**: Freehand canvas signature drawing component (used in Settings → Profile).
+- **`components/email-letter-panel.tsx`**: Compose and send letter by email. Auto-generates subject line from recipient, CC, and patient fields.
 - **`components/thumbnails-panel.tsx`**: Page thumbnails for multi-page letters.
 - **`components/screenshot-panel.tsx`**: Screenshot capture feature.
+
+### Control Panel Sections (current order)
+
+| Section | Collapsible | Notes |
+|---------|-------------|-------|
+| **USER INFO** | Yes | Summary line (name + speciality). Edit Info button links to `/settings?tab=profile`. Signature shown read-only. |
+| **SENDER PRACTICE LOCATION** | Yes | Standalone section below USER INFO. Fields: Clinic Name, Practice Website, Address Line 1 & 2, Phone, Email, Fax. Preset selector loads saved locations. |
+| **DATE** | Yes | Letter date field. |
+| **RECIPIENT** | Header always visible | Summary line (name + speciality + clinic) shown when collapsed. Search button opens `RecipientSearchDialog`. Dynamic "+ Add Recipient" button adds up to 4 extra CC recipient subsections (cc1–cc4). Each subsection has a coloured header, its own search, and a trash bin remove button. |
+| **PATIENT** | Yes | Patient name, DOB, address, phone. |
+| **BODY** | **Never collapsible** | Always visible. Dictate, Polish (AI), and Clear buttons. |
+| **STYLES** | Yes | Header & Footer Colour dropdown — 8 colour schemes from `lib/color-schemes.ts`. |
+
+### Extra CC Recipients (cc1–cc4)
+- Added dynamically when the user clicks "+ Add Recipient" (max 4 total).
+- Each slot (cc1, cc2, cc3, cc4) has fixed field names in `LetterData`: `cc{n}Salutation`, `cc{n}FirstName`, `cc{n}LastName`, `cc{n}Speciality`, `cc{n}ClinicName`, `cc{n}ClinicAddressLine1`, `cc{n}ClinicAddressLine2`, `cc{n}Email`.
+- Each subsection header has a distinct pastel colour: cc1=blue, cc2=green, cc3=yellow, cc4=pink.
+- Each subsection has its own Search button (shared `RecipientSearchDialog` instance, keyed by `ccSearchSlot` state).
+- Removing a slot clears its fields and removes it from `extraRecipients` array; remaining slots do not renumber.
+- Rendered in `letter-draft-panel.tsx` for any slot where `cc{n}FirstName` or `cc{n}LastName` is non-empty.
+
+### Email Subject Auto-Generation (`email-letter-panel.tsx`)
+Subject is auto-populated in this format:
+```
+ATTN: {recipientSalutation} {recipientFirstName} {recipientLastName}[, CC: {cc1Name}[, {cc2Name}...]] - RE: {patientName} DOB {patientDOB} (Correspondence dated: {date})
+```
+- CC section is omitted entirely if no cc1–cc4 slots have a name filled.
+- `DOB {patientDOB}` is omitted if `patientDOB` is empty.
+- `(Correspondence dated: {date})` is omitted if `date` is empty.
+- `RE: ...` part is omitted entirely if `patientName` is empty.
+- User can manually override the subject; it re-syncs when any source field changes.
 
 ### Key Frontend Libraries
 | File | Purpose |
 |------|---------|
 | `lib/firebase.ts` | Firebase app init — exports `firebaseAuth` and `firebaseStorage` |
 | `lib/api.ts` | `fetchWithAuth()` — adds Firebase Bearer token to all API requests |
-| `lib/letter-context.tsx` | `LetterData` context — holds all letter form state |
+| `lib/letter-context.tsx` | `LetterData` context — holds all letter form state (sender, recipient, cc1–cc4, patient, body, styles) |
 | `lib/color-schemes.ts` | 8 colour scheme definitions (background/text/accent) for letter header/footer |
-| `lib/presets.ts` | `LocationPreset` type + helpers to fetch/format practice location presets |
-| `lib/upload-signature.ts` | `uploadSignatureToStorage()` — uploads signature PNG to Firebase Storage |
+| `lib/presets.ts` | `LocationPreset` type + helpers to fetch/format practice location presets. Includes `website` field. |
+| `lib/upload-signature.ts` | `uploadSignatureToStorage()` — uploads signature data URL to Firebase Storage, returns download URL |
 | `lib/config.ts` | `API_URL` constant from `NEXT_PUBLIC_API_URL` |
-| `lib/types.ts` | Shared TypeScript types (e.g. `User`) |
+| `lib/types.ts` | Shared TypeScript types — `User` interface |
 
 ### Signature Feature
-- **Control panel**: Read-only display of saved signature image. Edit/draw functionality moved to Settings.
-- **Settings → Profile tab**: Full signature editor — "Use Saved" / "Draw" modes. `SignaturePad` canvas component. "Save Signature" uploads to Firebase Storage via `uploadSignatureToStorage()`, then saves the URL to the backend via `POST /api/firebase-auth/signature`.
+- **Control panel**: Read-only display of saved signature image. No draw/save UI in control panel.
+- **Settings → Profile tab**: Full signature editor — "Use Saved" / "Draw" modes. `SignaturePad` canvas component. "Save Signature" uploads to Firebase Storage via `uploadSignatureToStorage()` (`signatures/{uid}/signature.png`), then saves the URL to the backend via `POST /api/firebase-auth/signature`. Only the Firebase Storage URL is stored in `firebase_users.signature_image` — not base64 data.
 
 ### Colour Schemes (`lib/color-schemes.ts`)
 Eight named schemes (green, blue, grey, pink, orange, cyan, magenta, purple) each with `background`, `text`, and `accent` hex values. Selected via the **Styles** collapsible in the control panel. Applied in `letter-draft-panel.tsx` to header/footer canvas drawing. Default: `"green"`.
@@ -262,7 +305,7 @@ Eight named schemes (green, blue, grey, pink, orange, cyan, magenta, purple) eac
 ### Frontend to Backend Connection
 The API URL is set via `NEXT_PUBLIC_API_URL` in `frontend/.env.local`. Always use `localhost:3003` locally.
 
-The signature image URL is now stored per-user in `firebase_users.signature_image` and loaded from `GET /api/firebase-auth/me` on app load. It is no longer hardcoded.
+The signature image URL is stored per-user in `firebase_users.signature_image` and loaded from `GET /api/firebase-auth/me` on app load.
 
 ## Database
 
@@ -275,8 +318,8 @@ The signature image URL is now stored per-user in `firebase_users.signature_imag
 |-------|-------------|
 | `users` | Legacy session-auth users (not used in v2-development) |
 | `practitioner` | Imported practitioner directory |
-| `practice` | Practice records (augmented with `fax`, `address_line1`, `address_line2`) |
-| `contact_details` | Practitioner–practice associations + location presets (augmented with `preset_name`, `is_default`, `is_searchable`, `firebase_uid`) |
+| `practice` | Practice records (augmented with `fax`, `address_line1`, `address_line2`, `website`) |
+| `contact_details` | Practitioner–practice associations + location presets (augmented with `preset_name`, `is_default`, `is_searchable`, `firebase_uid`, `website`) |
 | `firebase_users` | App users authenticated via Firebase |
 | `session` | Legacy express-session store (not used in v2-development) |
 
@@ -299,7 +342,7 @@ phone           TEXT
 email           TEXT
 provider_number TEXT
 ahpra_number    TEXT
-signature_image TEXT                          -- Firebase Storage URL
+signature_image TEXT                          -- Firebase Storage URL (not base64)
 status          TEXT NOT NULL DEFAULT 'approved'
 practitioner_id INTEGER (FK → practitioner.prac_id ON DELETE SET NULL)
 onboarding_complete BOOLEAN NOT NULL DEFAULT false
@@ -309,8 +352,8 @@ created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ### Schema Migrations
 `server.js` runs idempotent `ALTER TABLE … ADD COLUMN IF NOT EXISTS` migrations at startup via `runSchemaMigrations()`. These cover:
 - `firebase_users`: `practitioner_id`, `onboarding_complete`
-- `contact_details`: `preset_name`, `is_default`, `is_searchable`, `firebase_uid`
-- `practice`: `fax`, `address_line1`, `address_line2`
+- `contact_details`: `preset_name`, `is_default`, `is_searchable`, `firebase_uid`, `website`
+- `practice`: `fax`, `address_line1`, `address_line2`, `website`
 - FK constraint fixes: `firebase_users.practitioner_id` → `ON DELETE SET NULL`, `contact_details.prac_id` → `ON DELETE CASCADE`
 
 ## Branch Structure
@@ -325,7 +368,7 @@ created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 | `option2-dictation` | Adds global dictation popup |
 | `postgres-migration` | Migrated from SQLite to PostgreSQL, session-based auth |
 | `dev` | Previous development branch |
-| `v2-development` | **Current** — Firebase auth, onboarding, presets, settings, colour schemes |
+| `v2-development` | **Current** — Firebase auth, onboarding, presets, settings, colour schemes, multi-recipient CC |
 | `sqlite-backup` | SQLite database backup |
 | `screenshot` | Screenshot capture feature branch |
 
@@ -348,20 +391,21 @@ created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 
 ## Recent Changes (as of 18/4/2026)
 
-- **Firebase Authentication**: Replaced session-based auth entirely. Users sign in via Firebase; all API calls use `Authorization: Bearer <token>`. `requireFirebaseAuth` middleware verifies tokens using Firebase Admin SDK.
+- **Firebase Authentication**: Replaced session-based auth entirely. Removed `express-session`, `connect-pg-simple`, `/api/auth/*` routes, `requireAuth`/`requireAdmin` middleware, and `login-page.tsx`. Users sign in via Firebase; all API calls use `Authorization: Bearer <token>`. `requireFirebaseAuth` middleware verifies tokens using Firebase Admin SDK.
 - **`firebase_users` table**: New table stores per-user profile data (name, salutation, speciality, clinic, address, phone, AHPRA, provider number, signature URL, onboarding status).
-- **Onboarding flow**: First-time users are redirected to `/onboarding` to set up their profile and first practice location before reaching the main app.
-- **Settings page** (`/settings`): Four-tab settings page — Profile (personal + professional details + signature), Account (password/email change + danger zone), Information Presets (practice location management), Subscription.
-- **Practice location presets**: Users can save multiple practice locations, set a default, and toggle visibility in recipient search. Managed via `/api/firebase-auth/locations` endpoints and the Settings → Information Presets tab.
-- **Signature moved to Settings**: Signature draw/save UI moved from control panel to Settings → Profile tab. Control panel now shows signature read-only.
-- **Colour schemes**: 8 named colour schemes for letter header/footer. Selected in control panel Styles section. Defined in `lib/color-schemes.ts`.
-- **Styles collapsible**: New "Styles" section in control panel (after Body) with Header & Footer Colour selector.
-- **Sender Practice Location**: Moved from inside User Info collapsible to its own top-level collapsible section.
-- **`fetchWithAuth` utility**: Centralised helper that attaches Firebase Bearer token to all fetch calls.
-- **Firebase Storage**: Signatures uploaded to Firebase Storage (`signatures/{uid}/signature.png`) and URL stored in `firebase_users.signature_image`.
-- **`lib/upload-signature.ts`**: New helper for uploading signature data URLs to Firebase Storage.
-- **`lib/presets.ts`**: New helper for fetching and formatting practice location presets.
-- **`lib/color-schemes.ts`**: New file defining 8 colour schemes for letter styling.
+- **Onboarding flow**: First-time users redirected to `/onboarding` to set up profile and first practice location.
+- **Settings page** (`/settings`): Four-tab page — Profile (personal + professional + practice details + signature editor), Account (password/email change + danger zone), Information Presets (location management), Subscription.
+- **Signature moved to Settings**: Draw/save UI in Settings → Profile tab. Control panel shows signature read-only. Signature stored as Firebase Storage URL in `firebase_users.signature_image`.
+- **Practice location presets**: Multiple locations per user, set default, toggle visibility in recipient search. Managed via `/api/firebase-auth/locations` endpoints and Settings → Information Presets tab. Presets include `website` field.
+- **Practice Website field**: Added `website` column to `practice` and `contact_details` tables. Shown in Sender Practice Location section of control panel.
+- **Colour schemes**: 8 named colour schemes for letter header/footer. Selected in STYLES section of control panel. Defined in `lib/color-schemes.ts`.
+- **BODY section always visible**: BODY section in control panel is never collapsible — content always shown. Header is a plain non-clickable div.
+- **Multi-recipient CC system**: Replaced single "CC 2nd Recipient" checkbox with dynamic "+ Add Recipient" button supporting up to 4 CC slots (cc1–cc4). Each slot has a coloured collapsible subsection with its own search dialog, fields, and trash bin remove button. CC recipients render in the letter and in the email CC field.
+- **Auto-generated email subject**: `email-letter-panel.tsx` auto-generates the subject as `ATTN: {recipient}[, CC: {cc1}...] - RE: {patient} DOB {dob} (Correspondence dated: {date})`. User can override.
+- **`lib/types.ts`**: New file — shared `User` TypeScript interface.
+- **`lib/upload-signature.ts`**: Helper to upload signature data URL to Firebase Storage and return download URL.
+- **`lib/presets.ts`**: Helper for fetching and formatting practice location presets.
+- **`lib/color-schemes.ts`**: 8 colour schemes for letter styling.
 
 ---
 
