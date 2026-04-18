@@ -12,7 +12,6 @@ const upload = multer({ dest: "/tmp/" });
 const path = require("path");
 const nodemailer = require("nodemailer");
 const Anthropic = require("@anthropic-ai/sdk");
-const session = require("express-session");
 const bcrypt = require("bcryptjs");
 require("dotenv").config();
 
@@ -23,9 +22,6 @@ const PORT = 3003;
 
 // ==================== POSTGRES POOL ====================
 const db = require("./lib/db");
-
-// ==================== SESSION STORE (pg-based) ====================
-const pgSession = require("connect-pg-simple")(session);
 
 // Middleware
 app.use(cors({
@@ -52,22 +48,6 @@ app.use('/public', express.static(path.join(__dirname, 'public')));
 
 
 app.set("trust proxy", 1);
-app.use(session({
-  store: new pgSession({
-    pool: db,
-    tableName: "session",
-    createTableIfMissing: true,
-  }),
-  secret: process.env.SESSION_SECRET || "referralwriter-secret-key",
-  resave: false,
-  saveUninitialized: false,
-cookie: { 
-    secure: process.env.NODE_ENV === 'production',
-    maxAge: 24 * 60 * 60 * 1000,
-    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax'
-  }
-
-}));
 
 // Request logging middleware
 app.use((req, res, next) => {
@@ -495,158 +475,17 @@ async function initUsersTable() {
   }
 }
 
-function requireAuth(req, res, next) {
-  if (req.session && req.session.userId) return next();
-  return res.status(401).json({ success: false, error: "Unauthorised. Please log in." });
-}
-
-function requireAdmin(req, res, next) {
-  if (req.session && req.session.role === "Admin") return next();
-  return res.status(403).json({ success: false, error: "Admin access required." });
-}
 async function generateAccountNo() {
   const result = await db.query("SELECT account_no FROM users ORDER BY account_no DESC LIMIT 1");
   if (result.rows.length === 0) return "USR001";
   const num = parseInt(result.rows[0].account_no.replace("USR", "")) + 1;
   return "USR" + String(num).padStart(3, "0");
 }
-// ==================== AUTH ROUTES ====================
-const authRouter = express.Router();
-
-authRouter.post("/login", async (req, res) => {
-  const { username, password } = req.body;
-  if (!username || !password) {
-    return res.status(400).json({ success: false, error: "Username and password required." });
-  }
-  const result = await db.query("SELECT * FROM users WHERE username = $1", [username]);
-  const user = result.rows[0];
-  if (!user || !bcrypt.compareSync(password, user.password_hash)) {
-    return res.status(401).json({ success: false, error: "Invalid username or password." });
-  }
-if (user.status === "pending") {
-    return res.status(403).json({ success: false, error: "Your account is pending admin approval." });
-  }
-
-  req.session.userId = user.user_id;
-  req.session.username = user.username;
-  req.session.role = user.role;
-  req.session.accountNo = user.account_no;
-  const { password_hash, ...safeUser } = user;
-  res.json({ success: true, user: safeUser });
-});
-
-authRouter.post("/logout", (req, res) => {
-  req.session.destroy(() => res.json({ success: true, message: "Logged out." }));
-});
-
-authRouter.post("/signature", async (req, res) => {
-  if (!req.session.userId) {
-    return res.status(401).json({ success: false, error: "Unauthorised. Please log in." });
-  }
-  const { signature_image } = req.body;
-  if (!signature_image || !signature_image.startsWith("data:image/")) {
-    return res.status(400).json({ success: false, error: "Invalid signature data." });
-  }
-  await db.query("UPDATE users SET signature_image = $1 WHERE user_id = $2", [signature_image, req.session.userId]);
-  res.json({ success: true });
-});
-
-authRouter.post("/signup-request", async (req, res) => {
-  const { username, password, salutation, first_name, last_name,
-          post_nominals, speciality, clinic_name, address_line1,
-          address_line2, phone, email, provider_number, ahpra_number } = req.body
-  if (!username || !password || !first_name || !last_name) {
-    return res.status(400).json({ success: false, error: "Required fields missing." })
-  }
-  try {
-    const existing = await db.query("SELECT user_id FROM users WHERE username = $1", [username])
-    if (existing.rows.length > 0) {
-      return res.status(409).json({ success: false, error: "An account with this email already exists." })
-    }
-    const account_no = await generateAccountNo()
-    const password_hash = bcrypt.hashSync(password, 10)
-    await db.query(`
-      INSERT INTO users (account_no, username, password_hash, role, first_name, last_name,
-        salutation, post_nominals, speciality, clinic_name, address_line1, address_line2,
-        phone, email, provider_number, ahpra_number, status)
-      VALUES ($1,$2,$3,'Doctor',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'pending')
-    `, [account_no, username, password_hash, first_name, last_name, salutation || 'Dr',
-        post_nominals, speciality, clinic_name, address_line1, address_line2,
-        phone, email || username, provider_number, ahpra_number])
-    res.json({ success: true, message: "Account request received." })
-  } catch (error) {
-    res.status(500).json({ success: false, error: error.message })
-  }
-})
 
 
 
 
 
-
-
-
-authRouter.get("/me", async (req, res) => {
-  if (!req.session.userId) {
-    return res.status(401).json({ success: false, error: "Not logged in." });
-  }
-  const result = await db.query("SELECT * FROM users WHERE user_id = $1", [req.session.userId]);
-  if (result.rows.length === 0) return res.status(404).json({ success: false, error: "User not found." });
-  const { password_hash, ...safeUser } = result.rows[0];
-  res.json({ success: true, user: safeUser });
-});
-
-authRouter.put("/update-profile", async (req, res) => {
-  if (!req.session.userId) {
-    return res.status(401).json({ success: false, error: "Unauthorised. Please log in." });
-  }
-  const {
-    salutation, first_name, last_name, email, phone,
-    post_nominals, speciality, ahpra_number, provider_number,
-    clinic_name, address_line1, address_line2,
-    current_password, new_password,
-  } = req.body;
-
-  try {
-    // Handle password change if requested
-    if (new_password) {
-      const userResult = await db.query("SELECT password_hash FROM users WHERE user_id = $1", [req.session.userId]);
-      const isMatch = await bcrypt.compare(current_password || "", userResult.rows[0].password_hash);
-      if (!isMatch) {
-        return res.status(400).json({ success: false, error: "Current password is incorrect." });
-      }
-      const newHash = bcrypt.hashSync(new_password, 10);
-      await db.query("UPDATE users SET password_hash = $1 WHERE user_id = $2", [newHash, req.session.userId]);
-    }
-
-    await db.query(`
-      UPDATE users SET
-        salutation = COALESCE($1, salutation),
-        first_name = COALESCE($2, first_name),
-        last_name = COALESCE($3, last_name),
-        email = COALESCE($4, email),
-        phone = COALESCE($5, phone),
-        post_nominals = COALESCE($6, post_nominals),
-        speciality = COALESCE($7, speciality),
-        ahpra_number = COALESCE($8, ahpra_number),
-        provider_number = COALESCE($9, provider_number),
-        clinic_name = COALESCE($10, clinic_name),
-        address_line1 = COALESCE($11, address_line1),
-        address_line2 = COALESCE($12, address_line2)
-      WHERE user_id = $13
-    `, [
-      salutation || null, first_name || null, last_name || null,
-      email || null, phone || null, post_nominals || null,
-      speciality || null, ahpra_number || null, provider_number || null,
-      clinic_name || null, address_line1 || null, address_line2 || null,
-      req.session.userId,
-    ]);
-
-    res.json({ success: true });
-  } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
-  }
-});
 
 
 
@@ -656,7 +495,7 @@ authRouter.put("/update-profile", async (req, res) => {
 // ==================== USER MANAGEMENT ROUTES ====================
 const usersRouter = express.Router();
 
-usersRouter.get("/pending", requireAuth, requireAdmin, async (req, res) => {
+usersRouter.get("/pending", requireFirebaseAuth, async (req, res) => {
   try {
     const result = await db.query(
       "SELECT user_id, account_no, username, role, first_name, last_name, salutation, speciality, clinic_name, email, phone, status, created_at FROM users WHERE status = 'pending' ORDER BY created_at DESC"
@@ -667,7 +506,7 @@ usersRouter.get("/pending", requireAuth, requireAdmin, async (req, res) => {
   }
 })
 
-usersRouter.post("/:id/approve", requireAuth, requireAdmin, async (req, res) => {
+usersRouter.post("/:id/approve", requireFirebaseAuth, async (req, res) => {
   const { id } = req.params
   await db.query("UPDATE users SET status = 'approved' WHERE user_id = $1", [id])
   const userResult = await db.query("SELECT * FROM users WHERE user_id = $1", [id])
@@ -688,7 +527,7 @@ usersRouter.post("/:id/approve", requireAuth, requireAdmin, async (req, res) => 
   }
   res.json({ success: true, message: "User approved." })
 })
-usersRouter.post("/:id/reject", requireAuth, requireAdmin, async (req, res) => {
+usersRouter.post("/:id/reject", requireFirebaseAuth, async (req, res) => {
   const { id } = req.params
   const userResult = await db.query("SELECT * FROM users WHERE user_id = $1", [id])
   const user = userResult.rows[0]
@@ -709,14 +548,14 @@ usersRouter.post("/:id/reject", requireAuth, requireAdmin, async (req, res) => {
   res.json({ success: true, message: "User rejected and removed." })
 })
 
-usersRouter.get("/", requireAuth, requireAdmin, async (req, res) => {
+usersRouter.get("/", requireFirebaseAuth, async (req, res) => {
   const result = await db.query(
     "SELECT user_id, account_no, username, role, first_name, last_name, salutation, speciality, clinic_name, email, phone, created_at FROM users ORDER BY account_no"
   );
   res.json({ success: true, data: result.rows });
 });
 
-usersRouter.post("/", requireAuth, requireAdmin, async (req, res) => {
+usersRouter.post("/", requireFirebaseAuth, async (req, res) => {
   const { username, password, role, first_name, last_name, salutation, post_nominals, speciality, clinic_name, address_line1, address_line2, phone, email, provider_number, ahpra_number } = req.body;
   if (!username || !password) {
     return res.status(400).json({ success: false, error: "Username and password required." });
@@ -734,7 +573,7 @@ usersRouter.post("/", requireAuth, requireAdmin, async (req, res) => {
   res.json({ success: true, account_no, message: "User created." });
 });
 
-usersRouter.put("/:id", requireAuth, requireAdmin, async (req, res) => {
+usersRouter.put("/:id", requireFirebaseAuth, async (req, res) => {
   const { id } = req.params;
   const { role, first_name, last_name, salutation, post_nominals, speciality, clinic_name, address_line1, address_line2, phone, email, provider_number, ahpra_number, password } = req.body;
   const userResult = await db.query("SELECT * FROM users WHERE user_id = $1", [id]);
@@ -749,11 +588,8 @@ usersRouter.put("/:id", requireAuth, requireAdmin, async (req, res) => {
   res.json({ success: true, message: "User updated." });
 });
 
-usersRouter.delete("/:id", requireAuth, requireAdmin, async (req, res) => {
+usersRouter.delete("/:id", requireFirebaseAuth, async (req, res) => {
   const { id } = req.params;
-  if (parseInt(id) === req.session.userId) {
-    return res.status(400).json({ success: false, error: "Cannot delete your own account." });
-  }
   await db.query("DELETE FROM users WHERE user_id = $1", [id]);
   res.json({ success: true, message: "User deleted." });
 });
@@ -853,14 +689,7 @@ Return ONLY a single flat JSON object with no nested objects, no explanation.`
 
 aiRouter.get("/sender-lookup", async (req, res) => {
   try {
-    let email;
-    if (req.session && req.session.userId) {
-      const userResult = await db.query("SELECT * FROM users WHERE user_id = $1", [req.session.userId]);
-      email = userResult.rows[0]?.email;
-    }
-    if (!email && req.query.email) {
-      email = req.query.email;
-    }
+    const email = req.query.email || null;
     if (!email) return res.json({ success: false, error: "No email provided" });
 
     const matchResult = await db.query(
@@ -1660,7 +1489,8 @@ firebaseAuthRouter.delete("/delete-account", requireFirebaseAuth, async (req, re
 // POST /api/firebase-auth/signature — save signature image for firebase user (requires Firebase token)
 firebaseAuthRouter.post("/signature", requireFirebaseAuth, async (req, res) => {
   const { signature_image } = req.body;
-  if (!signature_image || !signature_image.startsWith("data:image/")) {
+  if (!signature_image ||
+      (!signature_image.startsWith("data:image/") && !signature_image.startsWith("https://"))) {
     return res.status(400).json({ success: false, error: "Invalid signature data." });
   }
   try {
@@ -1743,7 +1573,6 @@ app.use("/api/search", searchRouter);
 app.use("/api/utils", utilityRouter);
 app.use("/api/email", emailRouter);
 app.use("/api/ai", aiRouter);
-app.use("/api/auth", authRouter);
 app.use("/api/users", usersRouter);
 app.use("/api/screenshots", screenshotsRouter);
 app.use("/api/migrate", migrateRouter);

@@ -11,7 +11,7 @@ import { LetterDraftPanel, type LetterDraftPanelRef } from "@/components/letter-
 import { ThumbnailsPanel } from "@/components/thumbnails-panel"
 import { EmailLetterPanel, type EmailLetterPanelRef } from "@/components/email-letter-panel"
 import { AdminPanel } from "@/components/admin-panel"
-import { type User } from "@/components/login-page"
+import { type User } from "@/lib/types"
 import { Button } from "@/components/ui/button"
 import { LogOut, Users, Loader2, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Settings } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -130,8 +130,11 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem onClick={() => router.push("/settings?tab=profile")}>
+                  Profile
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => router.push("/settings?tab=user-settings")}>
-                  User Settings
+                  Account
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => router.push("/settings?tab=information-presets")}>
                   Information Presets

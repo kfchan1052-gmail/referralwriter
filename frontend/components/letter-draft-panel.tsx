@@ -1,6 +1,7 @@
 "use client"
 
 import { useLetterData } from "@/lib/letter-context"
+import { COLOR_SCHEMES, type ColorSchemeKey } from "@/lib/color-schemes"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useRef, useEffect, useState, useCallback, useMemo, forwardRef, useImperativeHandle } from "react"
 import { ZoomIn, ZoomOut } from "lucide-react"
@@ -253,15 +254,17 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
       // Footer
       drawFooter(ctx, pageIndex + 1, pages.length)
     })
-  }, [pages, sigImageLoaded, data.footerStyle, data.senderClinicName, data.senderAddressLine1, data.senderAddressLine2, data.senderPhone, data.senderEmail, recipientFullName, data.footerStyle])
+  }, [pages, sigImageLoaded, data.footerStyle, data.senderClinicName, data.senderAddressLine1, data.senderAddressLine2, data.senderPhone, data.senderEmail, recipientFullName, data.footerStyle, data.colorScheme])
 
   function drawHeader(ctx: CanvasRenderingContext2D) {
+    const scheme = COLOR_SCHEMES[(data.colorScheme as ColorSchemeKey)] ?? COLOR_SCHEMES.green
+
     // Header background
-    ctx.fillStyle = "#f0f7f6"
+    ctx.fillStyle = scheme.background
     ctx.fillRect(0, 0, A4_WIDTH_PX, HEADER_HEIGHT)
 
     // Bottom border
-    ctx.strokeStyle = "#2a9d8f"
+    ctx.strokeStyle = scheme.accent
     ctx.lineWidth = 2
     ctx.beginPath()
     ctx.moveTo(0, HEADER_HEIGHT)
@@ -269,13 +272,13 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
     ctx.stroke()
 
     // Clinic name (left)
-    ctx.fillStyle = "#2a9d8f"
+    ctx.fillStyle = scheme.text
     ctx.font = "bold 14px 'Georgia', serif"
     ctx.textAlign = "left"
     ctx.fillText(data.senderClinicName, PADDING, 35)
 
     // Sender details (right)
-    ctx.fillStyle = "#1a2332"
+    ctx.fillStyle = scheme.text
     ctx.font = "9px 'Georgia', serif"
     ctx.textAlign = "right"
     ctx.fillText(senderFullName, A4_WIDTH_PX - PADDING, 30)
@@ -289,17 +292,18 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
   }
 
   function drawFooter(ctx: CanvasRenderingContext2D, pageNum: number, totalPages: number) {
+    const scheme = COLOR_SCHEMES[(data.colorScheme as ColorSchemeKey)] ?? COLOR_SCHEMES.green
     const footerY = A4_HEIGHT_PX - FOOTER_HEIGHT
 
     // Top border
-    ctx.strokeStyle = "#2a9d8f"
+    ctx.strokeStyle = scheme.accent
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(PADDING, footerY)
     ctx.lineTo(A4_WIDTH_PX - PADDING, footerY)
     ctx.stroke()
 
-    ctx.fillStyle = "#6b7280"
+    ctx.fillStyle = scheme.text
     ctx.font = "8px 'Georgia', serif"
 
     if (data.footerStyle === "detailed") {

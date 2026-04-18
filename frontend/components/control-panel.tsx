@@ -1,5 +1,6 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { RecipientSearchDialog } from "@/components/recipient-search-dialog"
 import { useLetterData } from "@/lib/letter-context"
 import { Button } from "@/components/ui/button"
@@ -20,19 +21,18 @@ import {
   Mic,
   Search,
   Pencil,
-  ImagePlus,
   Trash2,
   ChevronDown,
   ChevronUp,
   Sparkles,
   Loader2,
+  Info,
 } from "lucide-react"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
-import { SignaturePad } from "@/components/signature-pad"
 import { GlobalDictationPopup, type ParsedFields } from "@/components/global-dictation-popup"
 import { SenderSearchDialog, type SenderSearchInitial } from "@/components/sender-search-dialog"
 import { API_URL } from "@/lib/config"
-import { fetchWithAuth } from "@/lib/api"
 import { firebaseAuth } from "@/lib/firebase"
 
 import { useRef, useState, useEffect } from "react"
@@ -40,6 +40,7 @@ import { SpeechRecognition, SpeechRecognitionEvent } from "types/speech-recognit
 
 import { PresetModal } from "@/components/preset-modal"
 import { type LocationPreset, presetLabel } from "@/lib/presets"
+import { COLOR_SCHEMES, type ColorSchemeKey } from "@/lib/color-schemes"
 
 const SAVED_RECIPIENTS = [
   {
@@ -82,6 +83,7 @@ const SAVED_RECIPIENTS = [
 
 export function ControlPanel() {
   const { data, updateField } = useLetterData()
+  const router = useRouter()
   const [showDictationPopup, setShowDictationPopup] = useState(false)
   const [isDictatingBody, setIsDictatingBody] = useState(false)
   const [isDictatingPatient, setIsDictatingPatient] = useState(false)
@@ -97,14 +99,14 @@ export function ControlPanel() {
   const [recipientSearchInitial, setRecipientSearchInitial] = useState<Record<string, string>>({})
 
   // ── Collapsible section states ──────────────────────────────────────────
-  const [openSender, setOpenSender]           = useState(false)
-  const [openDate, setOpenDate]               = useState(false)
-  const [openRecipient, setOpenRecipient]     = useState(false)
-  const [openPatient, setOpenPatient]         = useState(false)
-  const [openBody, setOpenBody]               = useState(true)
-  const [signatureMode, setSignatureMode]     = useState<"image" | "draw">("image")
+  const [openSender, setOpenSender]                   = useState(false)
+  const [openSenderPractice, setOpenSenderPractice]   = useState(false)
+  const [openDate, setOpenDate]                       = useState(false)
+  const [openRecipient, setOpenRecipient]             = useState(false)
+  const [openPatient, setOpenPatient]                 = useState(false)
+  const [openBody, setOpenBody]                       = useState(true)
+  const [openStyles, setOpenStyles]                   = useState(false)
   const [savedSignatureDataUrl, setSavedSignatureDataUrl] = useState<string>("")
-  const [isSavingSignature, setIsSavingSignature] = useState(false)
   const [isPolishingBody, setIsPolishingBody] = useState(false)
 
   const recognitionRef = useRef<SpeechRecognition | null>(null)
@@ -224,20 +226,6 @@ export function ControlPanel() {
       // silently ignore polish errors
     } finally {
       setIsPolishingBody(false)
-    }
-  }
-
-  async function handleSaveSignature() {
-    if (!data.signatureImage) return
-    setIsSavingSignature(true)
-    try {
-      await fetchWithAuth(`${API_URL}/api/firebase-auth/signature`, {
-        method: "POST",
-        body: JSON.stringify({ signature_image: data.signatureImage }),
-      })
-      setSavedSignatureDataUrl(data.signatureImage)
-    } finally {
-      setIsSavingSignature(false)
     }
   }
 
@@ -480,14 +468,14 @@ export function ControlPanel() {
 
       <ScrollArea className="flex-1">
         <div className="flex flex-col gap-6 p-4">
-          {/* User / Sender Information */}
+          {/* User / Sender Info*/}
           <section>
             <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenSender(o => !o)}>
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">User / Sender Information</Label>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">User Info</Label>
               <div className="flex items-center gap-1">
-                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => { e.stopPropagation(); setIsEditingUserInfo(!isEditingUserInfo) }}>
+                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => { e.stopPropagation(); router.push("/settings?tab=profile") }}>
                   <Pencil className="mr-1 h-3 w-3" />
-                  <span className="text-xs">{isEditingUserInfo ? "Done" : "Edit Info"}</span>
+                  <span className="text-xs">Edit Info</span>
                 </Button>
                 {openSender ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
               </div>
@@ -589,60 +577,45 @@ export function ControlPanel() {
               </div>
               <div>
                 <Label className="text-xs text-muted-foreground">Signature</Label>
-                <div className="flex items-center gap-1 mt-1 mb-2">
-                  <Button
-                    variant={signatureMode === "image" ? "default" : "ghost"}
-                    size="sm" className="h-6 px-2"
-                    onClick={() => { setSignatureMode("image"); updateField("signatureImage", savedSignatureDataUrl) }}
-                  >
-                    <ImagePlus className="mr-1 h-3 w-3" />
-                    <span className="text-xs">Use Saved</span>
-                  </Button>
-                  <Button
-                    variant={signatureMode === "draw" ? "default" : "ghost"}
-                    size="sm" className="h-6 px-2"
-                    onClick={() => { setSignatureMode("draw"); updateField("signatureImage", "") }}
-                  >
-                    <Pencil className="mr-1 h-3 w-3" />
-                    <span className="text-xs">Draw</span>
-                  </Button>
-                </div>
-                {signatureMode === "image" ? (
-                  <div className="rounded-md border border-border bg-background p-2 flex items-center justify-center" style={{ height: "80px" }}>
-                    {savedSignatureDataUrl ? (
-                      <img
-                        src={savedSignatureDataUrl}
-                        alt="Saved signature"
-                        style={{ maxHeight: "70px", maxWidth: "100%", objectFit: "contain" }}
-                      />
-                    ) : (
-                      <span className="text-xs text-muted-foreground italic">No signature saved — draw one and save it</span>
-                    )}
-                  </div>
-                ) : (
-                  <>
-                    <SignaturePad
-                      value={data.signatureImage}
-                      onChange={(dataUrl) => updateField("signatureImage", dataUrl)}
+                <div className="rounded-md border border-border bg-background p-2 flex items-center justify-center mt-1" style={{ height: "80px" }}>
+                  {savedSignatureDataUrl ? (
+                    <img
+                      src={savedSignatureDataUrl}
+                      alt="Saved signature"
+                      style={{ maxHeight: "70px", maxWidth: "100%", objectFit: "contain" }}
                     />
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="mt-2 h-7 px-3 text-xs w-full"
-                      onClick={handleSaveSignature}
-                      disabled={isSavingSignature || !data.signatureImage}
-                    >
-                      {isSavingSignature ? "Saving…" : "Save Signature"}
-                    </Button>
-                  </>
-                )}
+                  ) : (
+                    <span className="text-xs text-muted-foreground italic">No signature saved — draw one and save it</span>
+                  )}
+                </div>
               </div>
 
-              <Separator />
+            </div>
+            }
+          </section>
 
-              {/* Practice Location subsection */}
+          <Separator />
+
+          {/* Sender Practice Location */}
+          <section>
+            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenSenderPractice(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Sender Practice Location</Label>
+              {openSenderPractice ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
+            </button>
+            {openSenderPractice && <div className="flex flex-col gap-2 mt-2">
               <div>
-                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Practice Location</Label>
+                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Practice Location
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Info className="h-3.5 w-3.5 text-muted-foreground cursor-help inline-block ml-1" />
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        <p>This is a placeholder</p>
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                </Label>
                 <div className="flex items-center gap-2 mt-1">
                   <Select
                     value={selectedPracticeId?.toString() ?? ""}
@@ -711,8 +684,7 @@ export function ControlPanel() {
                   applyPreset(newPreset)
                 }}
               />
-            </div>
-            }
+            </div>}
           </section>
 
           <Separator />
@@ -1115,6 +1087,50 @@ export function ControlPanel() {
                 placeholder="Enter the letter body text here, or use dictation..."
                 rows={6}
               />
+            )}
+          </section>
+
+          <Separator />
+
+          {/* Styles */}
+          <section>
+            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenStyles(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Styles</Label>
+              {openStyles ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
+            </button>
+            {openStyles && (
+              <div className="flex flex-col gap-2 mt-2">
+                <div>
+                  <Label className="text-xs text-muted-foreground">Header &amp; Footer Colour</Label>
+                  <Select value={data.colorScheme} onValueChange={(v) => updateField("colorScheme", v)}>
+                    <SelectTrigger className="mt-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(Object.entries(COLOR_SCHEMES) as [ColorSchemeKey, typeof COLOR_SCHEMES[ColorSchemeKey]][]).map(([key, scheme]) => (
+                        <SelectItem key={key} value={key}>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="inline-block w-3 h-3 rounded-sm border border-border flex-shrink-0"
+                              style={{ backgroundColor: scheme.background, borderColor: scheme.accent }}
+                            />
+                            <span>{{
+                              green: "Forest Green",
+                              blue: "Sky Blue",
+                              grey: "Slate Grey",
+                              pink: "Soft Pink",
+                              orange: "Warm Orange",
+                              cyan: "Ocean Cyan",
+                              magenta: "Berry Magenta",
+                              purple: "Lavender Purple",
+                            }[key]}</span>
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
             )}
           </section>
 

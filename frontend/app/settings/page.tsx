@@ -30,6 +30,8 @@ import { ArrowLeft, User, CreditCard, ChevronDown, ChevronUp, Eye, EyeOff, MapPi
 import { API_URL } from "@/lib/config"
 import { PresetModal } from "@/components/preset-modal"
 import { type LocationPreset, fetchPresets, presetAddress, presetLabel } from "@/lib/presets"
+import { SignaturePad } from "@/components/signature-pad"
+import { uploadSignatureToStorage } from "@/lib/upload-signature"
 
 const SALUTATIONS = ["Dr", "Mr", "Mrs", "Ms", "Prof", "A/Prof"]
 
@@ -118,15 +120,17 @@ function PasswordInput({ id, value, onChange, placeholder, onEnter }: {
   )
 }
 
-// ── User Settings Tab ─────────────────────────────────────────────────────────
-function UserSettingsTab() {
-  const router = useRouter()
-
-  // ── Profile fields ──────────────────────────────────────────────────────────
+// ── Profile Tab ───────────────────────────────────────────────────────────────
+function ProfileTab() {
   const [salutation, setSalutation]     = useState("")
   const [firstName, setFirstName]       = useState("")
   const [lastName, setLastName]         = useState("")
   const [phone, setPhone]               = useState("")
+  const [currentEmail, setCurrentEmail] = useState("")
+
+  const [origFirstName, setOrigFirstName] = useState("")
+  const [origLastName, setOrigLastName]   = useState("")
+
   const [postNominals, setPostNominals] = useState("")
   const [speciality, setSpeciality]     = useState("")
   const [ahpraNumber, setAhpraNumber]   = useState("")
@@ -135,17 +139,289 @@ function UserSettingsTab() {
   const [addressLine1, setAddressLine1] = useState("")
   const [addressLine2, setAddressLine2] = useState("")
 
-  // Track original name to detect changes for Firebase displayName sync
-  const [origFirstName, setOrigFirstName] = useState("")
-  const [origLastName, setOrigLastName]   = useState("")
+  const [signatureUrl, setSignatureUrl]         = useState("")
+  const [signatureDataUrl, setSignatureDataUrl] = useState("")
+  const [signatureMode, setSignatureMode]       = useState<"image" | "draw">("image")
+  const [isSavingSignature, setIsSavingSignature] = useState(false)
+  const [sigSaveStatus, setSigSaveStatus]       = useState<"idle" | "success" | "error">("idle")
+  const [sigSaveError, setSigSaveError]         = useState("")
+
+  const [loading, setLoading]         = useState(true)
+  const [saveStatus, setSaveStatus]   = useState<"idle" | "saving" | "success" | "error">("idle")
+  const [saveError, setSaveError]     = useState("")
+
+  useEffect(() => {
+    let cancelled = false
+    async function loadProfile() {
+      try {
+        await firebaseAuth.authStateReady()
+        const firebaseUser = firebaseAuth.currentUser
+        if (!firebaseUser || cancelled) { setLoading(false); return }
+
+        const token = await firebaseUser.getIdToken()
+        const res = await fetch(`${API_URL}/api/firebase-auth/me`, {
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        })
+        const data = await res.json()
+        if (data.success && !cancelled) {
+          const u = data.user
+          setSalutation(u.salutation        || "")
+          setFirstName(u.first_name         || "")
+          setLastName(u.last_name           || "")
+          setOrigFirstName(u.first_name     || "")
+          setOrigLastName(u.last_name       || "")
+          setPhone(u.phone                  || "")
+          setPostNominals(u.post_nominals   || "")
+          setSpeciality(u.speciality        || "")
+          setAhpraNumber(u.ahpra_number     || "")
+          setProviderNumber(u.provider_number || "")
+          setClinicName(u.clinic_name       || "")
+          setAddressLine1(u.address_line1   || "")
+          setAddressLine2(u.address_line2   || "")
+          if (u.signature_image) {
+            setSignatureUrl(u.signature_image)
+            setSignatureDataUrl(u.signature_image)
+          }
+
+          const firebaseEmail = firebaseUser.email || ""
+          const localEmail = u.email || ""
+          if (firebaseEmail && firebaseEmail !== localEmail) {
+            const syncRes = await fetch(`${API_URL}/api/firebase-auth/update-profile`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ email: firebaseEmail }),
+            })
+            if (!cancelled && syncRes.ok) setCurrentEmail(firebaseEmail)
+          } else {
+            if (!cancelled) setCurrentEmail(localEmail || firebaseEmail)
+          }
+        }
+      } catch { /* ignore */ } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    loadProfile()
+    return () => { cancelled = true }
+  }, [])
+
+  async function handleSaveSignature() {
+    if (!signatureDataUrl) return
+    setIsSavingSignature(true); setSigSaveStatus("idle"); setSigSaveError("")
+    try {
+      const url = await uploadSignatureToStorage(signatureDataUrl)
+      await fetchWithAuth(`${API_URL}/api/firebase-auth/signature`, {
+        method: "POST",
+        body: JSON.stringify({ signature_image: url }),
+      })
+      setSignatureUrl(url)
+      setSignatureDataUrl(url)
+      setSignatureMode("image")
+      setSigSaveStatus("success")
+      setTimeout(() => setSigSaveStatus("idle"), 3000)
+    } catch {
+      setSigSaveStatus("error"); setSigSaveError("Could not save signature.")
+    } finally {
+      setIsSavingSignature(false)
+    }
+  }
+
+  async function handleSave() {
+    setSaveStatus("saving"); setSaveError("")
+    try {
+      const res = await fetchWithAuth(`${API_URL}/api/firebase-auth/update-profile`, {
+        method: "PUT",
+        body: JSON.stringify({
+          salutation, first_name: firstName, last_name: lastName, phone,
+          post_nominals: postNominals, speciality,
+          ahpra_number: ahpraNumber, provider_number: providerNumber,
+          clinic_name: clinicName, address_line1: addressLine1, address_line2: addressLine2,
+        }),
+      })
+      const result = await res.json()
+      if (!result.success) {
+        setSaveStatus("error"); setSaveError(result.error || "Failed to save."); return
+      }
+
+      // Sync Firebase Auth displayName if name changed
+      const firebaseUser = firebaseAuth.currentUser
+      if (firebaseUser && (firstName !== origFirstName || lastName !== origLastName)) {
+        const displayName = [firstName, lastName].filter(Boolean).join(" ")
+        await updateProfile(firebaseUser, { displayName })
+        setOrigFirstName(firstName)
+        setOrigLastName(lastName)
+      }
+
+      setSaveStatus("success")
+      setTimeout(() => setSaveStatus("idle"), 3000)
+    } catch {
+      setSaveStatus("error"); setSaveError("Could not connect to server.")
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+
+      {/* ── Personal Details ───────────────────────────────────────────────── */}
+      <div className="rounded-lg border border-border bg-card p-6 flex flex-col gap-4">
+        <h3 className="text-sm font-semibold text-foreground">Personal Details</h3>
+
+        <div className="flex flex-col gap-1.5">
+          <Label className="text-xs">Salutation</Label>
+          <Select value={salutation} onValueChange={setSalutation}>
+            <SelectTrigger className="h-9">
+              <SelectValue placeholder="Select salutation" />
+            </SelectTrigger>
+            <SelectContent>
+              {SALUTATIONS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="firstName" className="text-xs">First Name</Label>
+            <Input id="firstName" value={firstName} onChange={e => setFirstName(e.target.value)} placeholder="First name" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="lastName" className="text-xs">Last Name</Label>
+            <Input id="lastName" value={lastName} onChange={e => setLastName(e.target.value)} placeholder="Last name" />
+          </div>
+          <div className="flex flex-col gap-1.5 col-span-2">
+            <Label className="text-xs">Email Address</Label>
+            <div className="h-9 flex items-center px-3 rounded-md border border-border bg-muted text-sm text-muted-foreground select-all">
+              {currentEmail || "—"}
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Email is managed via Firebase Authentication. Use the Email Change section below to update it.
+            </p>
+          </div>
+          <div className="flex flex-col gap-1.5 col-span-2">
+            <Label htmlFor="settingsPhone" className="text-xs">Phone Number</Label>
+            <Input id="settingsPhone" type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone number" />
+          </div>
+        </div>
+
+      </div>
+
+      {/* ── Professional Details — collapsible ────────────────────────────── */}
+      <CollapsibleSection title="Professional Details">
+        <div className="grid grid-cols-2 gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="postNominals" className="text-xs">Post Nominals</Label>
+            <Input id="postNominals" value={postNominals} onChange={e => setPostNominals(e.target.value)} placeholder="e.g. BDS MD FRACDS" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="speciality" className="text-xs">Speciality / Profession</Label>
+            <Input id="speciality" value={speciality} onChange={e => setSpeciality(e.target.value)} placeholder="e.g. Dentist / Medical Doctor" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="ahpraNumber" className="text-xs">AHPRA Number</Label>
+            <Input id="ahpraNumber" value={ahpraNumber} onChange={e => setAhpraNumber(e.target.value)} placeholder="AHPRA registration number" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="providerNumber" className="text-xs">Provider Number</Label>
+            <Input id="providerNumber" value={providerNumber} onChange={e => setProviderNumber(e.target.value)} placeholder="Medicare provider number" />
+          </div>
+        </div>
+
+        <Separator />
+
+        {/* ── Signature ───────────────────────────────────────────────────── */}
+        <div className="flex flex-col gap-2">
+          <Label className="text-xs">Signature</Label>
+          <div className="flex items-center gap-1">
+            <Button
+              variant={signatureMode === "image" ? "default" : "ghost"}
+              size="sm" className="h-6 px-2"
+              onClick={() => { setSignatureMode("image"); setSignatureDataUrl(signatureUrl) }}
+            >
+              <span className="text-xs">Use Saved</span>
+            </Button>
+            <Button
+              variant={signatureMode === "draw" ? "default" : "ghost"}
+              size="sm" className="h-6 px-2"
+              onClick={() => { setSignatureMode("draw"); setSignatureDataUrl("") }}
+            >
+              <span className="text-xs">Draw</span>
+            </Button>
+          </div>
+          {signatureMode === "image" ? (
+            <div className="rounded-md border border-border bg-background p-2 flex items-center justify-center" style={{ height: "80px" }}>
+              {signatureUrl ? (
+                <img src={signatureUrl} alt="Saved signature" style={{ maxHeight: "70px", maxWidth: "100%", objectFit: "contain" }} />
+              ) : (
+                <span className="text-xs text-muted-foreground italic">No signature saved — draw one and save it</span>
+              )}
+            </div>
+          ) : (
+            <>
+              <SignaturePad
+                value={signatureDataUrl}
+                onChange={(dataUrl) => setSignatureDataUrl(dataUrl)}
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-1 h-7 px-3 text-xs w-full"
+                onClick={handleSaveSignature}
+                disabled={isSavingSignature || !signatureDataUrl}
+              >
+                {isSavingSignature ? "Saving…" : "Save Signature"}
+              </Button>
+              {sigSaveStatus === "success" && <span className="text-xs text-green-600">Signature saved.</span>}
+              {sigSaveStatus === "error" && <span className="text-xs text-red-500">{sigSaveError}</span>}
+            </>
+          )}
+        </div>
+      </CollapsibleSection>
+
+      {/* ── Practice Details — collapsible ────────────────────────────────── */}
+      <CollapsibleSection title="Practice Details">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="clinicName" className="text-xs">Clinic / Practice Name</Label>
+            <Input id="clinicName" value={clinicName} onChange={e => setClinicName(e.target.value)} placeholder="Clinic or practice name" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="addressLine1" className="text-xs">Address Line 1</Label>
+            <Input id="addressLine1" value={addressLine1} onChange={e => setAddressLine1(e.target.value)} placeholder="Street address" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="addressLine2" className="text-xs">Address Line 2</Label>
+            <Input id="addressLine2" value={addressLine2} onChange={e => setAddressLine2(e.target.value)} placeholder="Suburb, state, postcode" />
+          </div>
+        </div>
+      </CollapsibleSection>
+
+      {/* ── Save all profile fields ────────────────────────────────────────── */}
+      <div className="flex items-center gap-3 pt-1">
+        <Button onClick={handleSave} disabled={saveStatus === "saving"} size="sm">
+          {saveStatus === "saving" ? "Saving…" : "Save Changes"}
+        </Button>
+        <StatusMsg status={saveStatus} error={saveError} successText="Profile saved successfully." />
+      </div>
+
+    </div>
+  )
+}
+
+// ── User Settings Tab ─────────────────────────────────────────────────────────
+function UserSettingsTab() {
+  const router = useRouter()
 
   // ── Email (read-only display; changed via Email Change section) ─────────────
   const [currentEmail, setCurrentEmail] = useState("")
 
   // ── Statuses ────────────────────────────────────────────────────────────────
   const [loading, setLoading] = useState(true)
-  const [saveStatus, setSaveStatus]   = useState<"idle" | "saving" | "success" | "error">("idle")
-  const [saveError, setSaveError]     = useState("")
 
   // ── Password change ─────────────────────────────────────────────────────────
   const [currentPw, setCurrentPw]   = useState("")
@@ -185,20 +461,6 @@ function UserSettingsTab() {
         const data = await res.json()
         if (data.success && !cancelled) {
           const u = data.user
-          setSalutation(u.salutation        || "")
-          setFirstName(u.first_name         || "")
-          setLastName(u.last_name           || "")
-          setOrigFirstName(u.first_name     || "")
-          setOrigLastName(u.last_name       || "")
-          setPhone(u.phone                  || "")
-          setPostNominals(u.post_nominals   || "")
-          setSpeciality(u.speciality        || "")
-          setAhpraNumber(u.ahpra_number     || "")
-          setProviderNumber(u.provider_number || "")
-          setClinicName(u.clinic_name       || "")
-          setAddressLine1(u.address_line1   || "")
-          setAddressLine2(u.address_line2   || "")
-
           // Sync mismatch: if Firebase Auth email differs from local table, fix local
           const firebaseEmail = firebaseUser.email || ""
           const localEmail = u.email || ""
@@ -220,40 +482,6 @@ function UserSettingsTab() {
     loadProfile()
     return () => { cancelled = true }
   }, [])
-
-  // ── Save profile ────────────────────────────────────────────────────────────
-  async function handleSave() {
-    setSaveStatus("saving"); setSaveError("")
-    try {
-      const res = await fetchWithAuth(`${API_URL}/api/firebase-auth/update-profile`, {
-        method: "PUT",
-        body: JSON.stringify({
-          salutation, first_name: firstName, last_name: lastName,
-          phone, post_nominals: postNominals, speciality,
-          ahpra_number: ahpraNumber, provider_number: providerNumber,
-          clinic_name: clinicName, address_line1: addressLine1, address_line2: addressLine2,
-        }),
-      })
-      const result = await res.json()
-      if (!result.success) {
-        setSaveStatus("error"); setSaveError(result.error || "Failed to save."); return
-      }
-
-      // Sync Firebase Auth displayName if name changed
-      const firebaseUser = firebaseAuth.currentUser
-      if (firebaseUser && (firstName !== origFirstName || lastName !== origLastName)) {
-        const displayName = [firstName, lastName].filter(Boolean).join(" ")
-        await updateProfile(firebaseUser, { displayName })
-        setOrigFirstName(firstName)
-        setOrigLastName(lastName)
-      }
-
-      setSaveStatus("success")
-      setTimeout(() => setSaveStatus("idle"), 3000)
-    } catch {
-      setSaveStatus("error"); setSaveError("Could not connect to server.")
-    }
-  }
 
   // ── Change password ─────────────────────────────────────────────────────────
   async function handleChangePassword() {
@@ -363,54 +591,6 @@ function UserSettingsTab() {
   return (
     <div className="flex flex-col gap-4">
 
-      {/* ── Personal Details ───────────────────────────────────────────────── */}
-      <div className="rounded-lg border border-border bg-card p-6 flex flex-col gap-4">
-        <h3 className="text-sm font-semibold text-foreground">Personal Details</h3>
-
-        <div className="flex flex-col gap-1.5">
-          <Label className="text-xs">Salutation</Label>
-          <Select value={salutation} onValueChange={setSalutation}>
-            <SelectTrigger className="h-9">
-              <SelectValue placeholder="Select salutation" />
-            </SelectTrigger>
-            <SelectContent>
-              {SALUTATIONS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="firstName" className="text-xs">First Name</Label>
-            <Input id="firstName" value={firstName} onChange={e => setFirstName(e.target.value)} placeholder="First name" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="lastName" className="text-xs">Last Name</Label>
-            <Input id="lastName" value={lastName} onChange={e => setLastName(e.target.value)} placeholder="Last name" />
-          </div>
-          <div className="flex flex-col gap-1.5 col-span-2">
-            <Label className="text-xs">Email Address</Label>
-            <div className="h-9 flex items-center px-3 rounded-md border border-border bg-muted text-sm text-muted-foreground select-all">
-              {currentEmail || "—"}
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Email is managed via Firebase Authentication. Use the Email Change section below to update it.
-            </p>
-          </div>
-          <div className="flex flex-col gap-1.5 col-span-2">
-            <Label htmlFor="settingsPhone" className="text-xs">Phone Number</Label>
-            <Input id="settingsPhone" type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone number" />
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 pt-1">
-          <Button onClick={handleSave} disabled={saveStatus === "saving"} size="sm">
-            {saveStatus === "saving" ? "Saving…" : "Save Changes"}
-          </Button>
-          <StatusMsg status={saveStatus} error={saveError} successText="Profile saved successfully." />
-        </div>
-      </div>
-
       {/* ── Change Password ────────────────────────────────────────────────── */}
       <div className="rounded-lg border border-border bg-card p-6 flex flex-col gap-4">
         <div>
@@ -485,46 +665,6 @@ function UserSettingsTab() {
           </>
         )}
       </div>
-
-      {/* ── Professional Details — collapsible ────────────────────────────── */}
-      <CollapsibleSection title="Professional Details">
-        <div className="grid grid-cols-2 gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="postNominals" className="text-xs">Post Nominals</Label>
-            <Input id="postNominals" value={postNominals} onChange={e => setPostNominals(e.target.value)} placeholder="e.g. BDS MD FRACDS" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="speciality" className="text-xs">Speciality / Profession</Label>
-            <Input id="speciality" value={speciality} onChange={e => setSpeciality(e.target.value)} placeholder="e.g. Dentist / Medical Doctor" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="ahpraNumber" className="text-xs">AHPRA Number</Label>
-            <Input id="ahpraNumber" value={ahpraNumber} onChange={e => setAhpraNumber(e.target.value)} placeholder="AHPRA registration number" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="providerNumber" className="text-xs">Provider Number</Label>
-            <Input id="providerNumber" value={providerNumber} onChange={e => setProviderNumber(e.target.value)} placeholder="Medicare provider number" />
-          </div>
-        </div>
-      </CollapsibleSection>
-
-      {/* ── Practice Details — collapsible ────────────────────────────────── */}
-      <CollapsibleSection title="Practice Details">
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="clinicName" className="text-xs">Clinic / Practice Name</Label>
-            <Input id="clinicName" value={clinicName} onChange={e => setClinicName(e.target.value)} placeholder="Clinic or practice name" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="addressLine1" className="text-xs">Address Line 1</Label>
-            <Input id="addressLine1" value={addressLine1} onChange={e => setAddressLine1(e.target.value)} placeholder="Street address" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="addressLine2" className="text-xs">Address Line 2</Label>
-            <Input id="addressLine2" value={addressLine2} onChange={e => setAddressLine2(e.target.value)} placeholder="Suburb, state, postcode" />
-          </div>
-        </div>
-      </CollapsibleSection>
 
       {/* ── Danger Zone ───────────────────────────────────────────────────── */}
       <div className="rounded-lg border border-red-200 bg-red-50/50 p-6 flex flex-col gap-3">
@@ -829,6 +969,7 @@ function SettingsContent() {
   const tab = searchParams.get("tab")
   const activeTab = tab === "subscription" ? "subscription"
     : (tab === "presets" || tab === "information-presets") ? "presets"
+    : tab === "profile" ? "profile"
     : "user-settings"
 
   return (
@@ -854,9 +995,13 @@ function SettingsContent() {
 
         <Tabs defaultValue={activeTab}>
           <TabsList className="mb-6">
+            <TabsTrigger value="profile" className="flex items-center gap-1.5">
+              <User className="h-3.5 w-3.5" />
+              Profile
+            </TabsTrigger>
             <TabsTrigger value="user-settings" className="flex items-center gap-1.5">
               <User className="h-3.5 w-3.5" />
-              User Settings
+              Account
             </TabsTrigger>
             <TabsTrigger value="presets" className="flex items-center gap-1.5">
               <MapPin className="h-3.5 w-3.5" />
@@ -867,6 +1012,10 @@ function SettingsContent() {
               Subscription
             </TabsTrigger>
           </TabsList>
+
+          <TabsContent value="profile">
+            <ProfileTab />
+          </TabsContent>
 
           <TabsContent value="user-settings">
             <UserSettingsTab />

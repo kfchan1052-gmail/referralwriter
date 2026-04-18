@@ -1,7 +1,7 @@
 "use client"
 
 import { createContext, useContext, useState, useEffect, useMemo, useCallback, type ReactNode } from "react"
-import type { User } from "@/components/login-page"
+import type { User } from "@/lib/types"
 
 export interface LetterData {
   // Sender (header)
@@ -53,6 +53,8 @@ export interface LetterData {
   footerStyle: string
   // Header style
   headerStyle: string
+  // Colour scheme
+  colorScheme: string
 }
 
 const defaultData: LetterData = {
@@ -100,6 +102,7 @@ const defaultData: LetterData = {
   signatureImage: "",
   footerStyle: "standard",
   headerStyle: "classic",
+  colorScheme: "green",
 }
 
 interface LetterContextType {

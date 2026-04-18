@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { AlertCircle, CheckCircle, Loader2, Plus, Pencil, Trash2, X, Users, Clock, Check, Ban } from "lucide-react"
-import type { User } from "@/components/login-page"
+import type { User } from "@/lib/types"
 import { API_URL } from "@/lib/config"
 
 interface AdminPanelProps {
