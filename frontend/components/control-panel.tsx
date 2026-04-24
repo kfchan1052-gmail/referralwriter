@@ -6,7 +6,6 @@ import { useLetterData } from "@/lib/letter-context"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
 import {
   Select,
   SelectContent,
@@ -114,6 +113,9 @@ export function ControlPanel() {
   const recognitionRef = useRef<SpeechRecognition | null>(null)
   const bodyRecognitionRef = useRef<SpeechRecognition | null>(null)
   const confirmedBodyRef = useRef<string>("")
+  const bodyEditorRef = useRef<HTMLDivElement>(null)
+  const bodyChangedFromEditorRef = useRef(false)
+  const [activeFormats, setActiveFormats] = useState<Set<string>>(new Set())
 
   // ── Location presets ────────────────────────────────────────────────────────
   const [presets, setPresets]               = useState<LocationPreset[]>([])
@@ -155,8 +157,26 @@ export function ControlPanel() {
           updateField("senderAhpraNumber",    u.ahpra_number     || "")
           updateField("senderProviderNumber", u.provider_number  || "")
           if (u.signature_image) {
-            updateField("signatureImage", u.signature_image)
             setSavedSignatureDataUrl(u.signature_image)
+            // Proxy through backend to get a data URL — Firebase Storage URLs fail
+            // canvas crossOrigin loading due to missing CORS headers on the bucket.
+            try {
+              const proxyRes = await fetch(`${API_URL}/api/firebase-auth/signature-proxy`, { headers })
+              if (proxyRes.ok) {
+                const blob = await proxyRes.blob()
+                const dataUrl = await new Promise<string>((resolve, reject) => {
+                  const reader = new FileReader()
+                  reader.onloadend = () => resolve(reader.result as string)
+                  reader.onerror = reject
+                  reader.readAsDataURL(blob)
+                })
+                if (!cancelled) updateField("signatureImage", dataUrl)
+              } else {
+                updateField("signatureImage", u.signature_image)
+              }
+            } catch {
+              updateField("signatureImage", u.signature_image)
+            }
           }
         }
 
@@ -175,6 +195,17 @@ export function ControlPanel() {
     init()
     return () => { cancelled = true }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Sync data.body → contentEditable when changed externally (polish, dictation, clear)
+  useEffect(() => {
+    if (bodyChangedFromEditorRef.current) return
+    if (bodyEditorRef.current && document.activeElement !== bodyEditorRef.current) {
+      const newHTML = data.body || ""
+      if (bodyEditorRef.current.innerHTML !== newHTML) {
+        bodyEditorRef.current.innerHTML = newHTML
+      }
+    }
+  }, [data.body])
 
   function applyPreset(p: LocationPreset) {
     updateField("senderClinicName",    p.practice_name        || "")
@@ -204,6 +235,30 @@ export function ControlPanel() {
 
   function handleClearBody() {
     updateField("body", "")
+    if (bodyEditorRef.current) bodyEditorRef.current.innerHTML = ""
+  }
+
+  function handleBodyInput() {
+    if (!bodyEditorRef.current) return
+    bodyChangedFromEditorRef.current = true
+    updateField("body", bodyEditorRef.current.innerHTML)
+    setTimeout(() => { bodyChangedFromEditorRef.current = false }, 0)
+  }
+
+  function updateActiveFormats() {
+    const s = new Set<string>()
+    try {
+      if (document.queryCommandState("bold")) s.add("bold")
+      if (document.queryCommandState("italic")) s.add("italic")
+      if (document.queryCommandState("underline")) s.add("underline")
+    } catch { /* ignore */ }
+    setActiveFormats(s)
+  }
+
+  function toggleFormat(cmd: string) {
+    bodyEditorRef.current?.focus()
+    document.execCommand(cmd)
+    updateActiveFormats()
   }
 
   async function handlePolishBody(textOverride?: string) {
@@ -219,7 +274,7 @@ export function ControlPanel() {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ body: text }),
       })
       const json = await res.json()
       if (json.success && json.polished) {
@@ -233,7 +288,7 @@ export function ControlPanel() {
   }
 
   function handleCCSelect(slot: CCSlot, result: any) {
-    updateField(`${slot}Salutation` as any, result.salutation || "Dr")
+    updateField(`${slot}Salutation` as any, result.salutation || "")
     updateField(`${slot}FirstName` as any, result.first_name || "")
     updateField(`${slot}LastName` as any, result.last_name || "")
     updateField(`${slot}Speciality` as any, result.speciality || "")
@@ -258,7 +313,7 @@ export function ControlPanel() {
   }
 
   function handleRecipientSelect(result: any) {
-    updateField("recipientSalutation", result.salutation || "Dr")
+    updateField("recipientSalutation", result.salutation || "")
     updateField("recipientFirstName", result.first_name || "")
     updateField("recipientLastName", result.last_name || "")
     updateField("recipientSpeciality", result.speciality || "")
@@ -308,8 +363,10 @@ export function ControlPanel() {
       return
     }
 
-    console.log("[BodyDictation] Starting — confirmedBodyRef set to current body length:", data.body.length)
-    confirmedBodyRef.current = data.body
+    bodyEditorRef.current?.blur()
+    const plainBase = bodyEditorRef.current?.innerText?.trimEnd() ?? ""
+    console.log("[BodyDictation] Starting — confirmedBodyRef set to plain text length:", plainBase.length)
+    confirmedBodyRef.current = plainBase
 
     const recognition = new SpeechRecognitionClass()
     recognition.continuous = true
@@ -489,11 +546,6 @@ export function ControlPanel() {
                   {data.senderPostNominals ? ` ${data.senderPostNominals}` : ""}
                   {data.senderSpeciality ? ` — ${data.senderSpeciality}` : ""}
                 </p>
-                {selectedPracticeId && presets.find(p => p.practice_id === selectedPracticeId) && (
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {presetLabel(presets.find(p => p.practice_id === selectedPracticeId)!)}
-                  </p>
-                )}
               </button>
             )}
             {openSender && <div className="flex flex-col gap-2 mt-2">
@@ -604,6 +656,13 @@ export function ControlPanel() {
               <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Sender Practice Location</Label>
               {openSenderPractice ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
             </button>
+            {!openSenderPractice && selectedPracticeId && presets.find(p => p.practice_id === selectedPracticeId) && (
+              <button className="w-full text-left mt-1" onClick={() => setOpenSenderPractice(true)}>
+                <p className="text-xs text-muted-foreground">
+                  {presetLabel(presets.find(p => p.practice_id === selectedPracticeId)!)}
+                </p>
+              </button>
+            )}
             {openSenderPractice && <div className="flex flex-col gap-2 mt-2">
               <div>
                 <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Practice Location
@@ -753,6 +812,26 @@ export function ControlPanel() {
                   <p className="text-xs text-muted-foreground mt-0.5">{data.recipientClinicName}</p>
                 )}
               </button>
+            )}
+            {!openRecipient && (
+              <>
+                {([
+                  { sal: data.cc1Salutation, first: data.cc1FirstName, last: data.cc1LastName, clinic: data.cc1ClinicName, spec: data.cc1Speciality },
+                  { sal: data.cc2Salutation, first: data.cc2FirstName, last: data.cc2LastName, clinic: data.cc2ClinicName, spec: data.cc2Speciality },
+                  { sal: data.cc3Salutation, first: data.cc3FirstName, last: data.cc3LastName, clinic: data.cc3ClinicName, spec: data.cc3Speciality },
+                  { sal: data.cc4Salutation, first: data.cc4FirstName, last: data.cc4LastName, clinic: data.cc4ClinicName, spec: data.cc4Speciality },
+                ] as { sal: string; first: string; last: string; clinic: string; spec: string }[])
+                  .filter(cc => cc.sal && cc.first && cc.last && cc.clinic)
+                  .map((cc, i) => (
+                    <div key={i} className="mt-1 pl-2 border-l-2 border-muted">
+                      <p style={{ fontSize: "12px" }} className="font-medium text-foreground leading-snug">
+                        CC: {[cc.sal, cc.first, cc.last].filter(Boolean).join(" ")}
+                        {cc.spec ? ` — ${cc.spec}` : ""}
+                      </p>
+                      <p style={{ fontSize: "11px" }} className="text-muted-foreground mt-0.5">{cc.clinic}</p>
+                    </div>
+                  ))}
+              </>
             )}
             {openRecipient && <div className="flex flex-col gap-2 mt-2">
               <div>
@@ -1027,8 +1106,12 @@ export function ControlPanel() {
               </div>
             </button>
 
-
-
+            {!openPatient && data.patientName && data.patientDOB && data.patientPhone && (
+              <button className="w-full text-left mt-1" onClick={() => setOpenPatient(true)}>
+                <p className="text-sm font-medium text-foreground leading-snug">{data.patientName}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">DOB: {data.patientDOB} — Ph: {data.patientPhone}</p>
+              </button>
+            )}
 
 
 
@@ -1116,13 +1199,48 @@ export function ControlPanel() {
                 </Button>
               </div>
             </div>
-            <Textarea
-              className="mt-2"
-              value={data.body}
-              onChange={(e) => updateField("body", e.target.value)}
-              placeholder="Enter the letter body text here, or use dictation..."
-              rows={6}
-            />
+            <div className="mt-2 rounded-md border border-input overflow-hidden">
+              {/* Formatting toolbar */}
+              <div className="flex items-center gap-0.5 border-b border-input bg-muted/40 px-1.5 py-1">
+                {([
+                  { cmd: "bold",      label: "B", cls: "font-bold"  },
+                  { cmd: "italic",    label: "I", cls: "italic"     },
+                  { cmd: "underline", label: "U", cls: "underline"  },
+                ] as { cmd: string; label: string; cls: string }[]).map(({ cmd, label, cls }) => (
+                  <button
+                    key={cmd}
+                    type="button"
+                    onMouseDown={e => { e.preventDefault(); toggleFormat(cmd) }}
+                    className={`h-6 w-6 text-xs rounded flex items-center justify-center ${cls} transition-colors ${
+                      activeFormats.has(cmd)
+                        ? "bg-foreground text-background"
+                        : "text-foreground hover:bg-muted"
+                    }`}
+                    title={`${label} (Ctrl+${label})`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {/* Rich text editor */}
+              <div className="relative">
+                <div
+                  ref={bodyEditorRef}
+                  contentEditable
+                  suppressContentEditableWarning
+                  onInput={handleBodyInput}
+                  onSelect={updateActiveFormats}
+                  onKeyUp={updateActiveFormats}
+                  className="min-h-[280px] p-3 text-sm focus:outline-none leading-relaxed"
+                  style={{ fontFamily: "'Georgia', serif" }}
+                />
+                {(!data.body || data.body.replace(/<[^>]+>/g, "").trim() === "") && (
+                  <p className="absolute top-3 left-3 text-sm text-muted-foreground pointer-events-none select-none">
+                    Enter the letter body text here, or use dictation...
+                  </p>
+                )}
+              </div>
+            </div>
           </section>
 
           <Separator />

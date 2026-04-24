@@ -10,6 +10,55 @@ import { Button } from "@/components/ui/button"
 // A4 dimensions in mm: 210 x 297
 // Scale factor for rendering in pixels (at roughly 96 DPI this gives a nice preview)
 const A4_WIDTH_PX = 595
+
+type FWord = { text: string; bold: boolean; italic: boolean; underline: boolean }
+
+function parseBodyHTML(html: string): FWord[] {
+  if (!html) return []
+  if (typeof document === "undefined") return [{ text: html, bold: false, italic: false, underline: false }]
+  const div = document.createElement("div")
+  div.innerHTML = html
+  const out: FWord[] = []
+  const walk = (node: Node, b: boolean, i: boolean, u: boolean) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const t = node.textContent || ""
+      if (t) out.push({ text: t, bold: b, italic: i, underline: u })
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      const el = node as HTMLElement
+      const tag = el.tagName.toLowerCase()
+      if (tag === "br") { out.push({ text: "\n", bold: false, italic: false, underline: false }); return }
+      const nb = b || tag === "b" || tag === "strong"
+      const ni = i || tag === "i" || tag === "em"
+      const nu = u || tag === "u"
+      Array.from(node.childNodes).forEach(c => walk(c, nb, ni, nu))
+      if (tag === "div" || tag === "p") out.push({ text: "\n", bold: false, italic: false, underline: false })
+    }
+  }
+  Array.from(div.childNodes).forEach(n => walk(n, false, false, false))
+  return out
+}
+
+function drawFormattedBodyLine(ctx: CanvasRenderingContext2D, line: FWord[], x: number, y: number) {
+  let cx = x
+  const fill = ctx.fillStyle as string
+  for (const w of line) {
+    ctx.font = `${w.italic ? "italic " : ""}${w.bold ? "bold " : ""}11px 'Georgia', serif`
+    ctx.fillText(w.text, cx, y)
+    const tw = ctx.measureText(w.text).width
+    if (w.underline) {
+      ctx.save()
+      ctx.strokeStyle = fill
+      ctx.lineWidth = 0.5
+      ctx.beginPath()
+      ctx.moveTo(cx, y + 2)
+      ctx.lineTo(cx + tw, y + 2)
+      ctx.stroke()
+      ctx.restore()
+    }
+    cx += tw
+  }
+  ctx.font = "11px 'Georgia', serif"
+}
 const A4_HEIGHT_PX = 842
 const PADDING = 48
 const LINE_HEIGHT = 16
@@ -31,6 +80,7 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
   const [zoomLevel, setZoomLevel] = useState(1)
   const baseScaleRef = useRef(1)
   const [sigImageLoaded, setSigImageLoaded] = useState<HTMLImageElement | null>(null)
+  const [formattedBodyLines, setFormattedBodyLines] = useState<FWord[][]>([])
   
   // Preload signature image - use ref to prevent re-loading same URL
   const sigImageSrcRef = useRef<string>("")
@@ -63,6 +113,19 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
   const recipientFullName = useMemo(() =>
     [data.recipientSalutation, data.recipientFirstName, data.recipientLastName].filter(Boolean).join(" "),
     [data.recipientSalutation, data.recipientFirstName, data.recipientLastName])
+
+  const validCCs = useMemo(() => {
+    const d = data as unknown as Record<string, string>
+    return (["cc1", "cc2", "cc3", "cc4"] as const).filter(slot =>
+      d[`${slot}Salutation`] && d[`${slot}FirstName`] && d[`${slot}LastName`] && d[`${slot}ClinicName`]
+    ).map(slot => ({
+      name: [d[`${slot}Salutation`], d[`${slot}FirstName`], d[`${slot}LastName`]].filter(Boolean).join(" "),
+      clinic: d[`${slot}ClinicName`],
+    }))
+  }, [data.cc1Salutation, data.cc1FirstName, data.cc1LastName, data.cc1ClinicName,
+      data.cc2Salutation, data.cc2FirstName, data.cc2LastName, data.cc2ClinicName,
+      data.cc3Salutation, data.cc3FirstName, data.cc3LastName, data.cc3ClinicName,
+      data.cc4Salutation, data.cc4FirstName, data.cc4LastName, data.cc4ClinicName])
     const calculatePages = useCallback(() => {
       const allLines: string[] = []
 
@@ -76,20 +139,6 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
     if (data.recipientClinicAddressLine2) allLines.push(data.recipientClinicAddressLine2)
     if (data.recipientEmail) allLines.push(data.recipientEmail)
     if (data.recipientFirstName || data.recipientClinicName) allLines.push("")
-
-    // CC Recipients (slots 1–4)
-    const d = data as unknown as Record<string, string>
-    for (const slot of ["cc1", "cc2", "cc3", "cc4"]) {
-      if (d[`${slot}FirstName`] || d[`${slot}LastName`]) {
-        const sal = d[`${slot}Salutation`] ? `${d[`${slot}Salutation`]} ` : ""
-        allLines.push(`CC: ${sal}${d[`${slot}FirstName`]} ${d[`${slot}LastName`]}`.trim())
-        if (d[`${slot}ClinicName`]) allLines.push(d[`${slot}ClinicName`])
-        if (d[`${slot}ClinicAddressLine1`]) allLines.push(d[`${slot}ClinicAddressLine1`])
-        if (d[`${slot}ClinicAddressLine2`]) allLines.push(d[`${slot}ClinicAddressLine2`])
-        if (d[`${slot}Email`]) allLines.push(d[`${slot}Email`])
-        allLines.push("")
-      }
-    }
 
     // Date
     allLines.push(data.date)
@@ -116,28 +165,33 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
 }
     allLines.push("")
 
-    // Body - word wrap
+    // Body — parse HTML into formatted word segments, word-wrap at ~80 chars
+    const newFmtLines: FWord[][] = []
     if (data.body) {
-      const bodyParagraphs = data.body.split("\n")
-      for (const para of bodyParagraphs) {
-        if (para.trim() === "") {
-          allLines.push("")
-          continue
-        }
-        // Simple word wrapping at ~80 chars
-        const words = para.split(" ")
-        let currentLine = ""
-        for (const word of words) {
-          if ((currentLine + " " + word).length > 80) {
-            allLines.push(currentLine.trim())
-            currentLine = word
-          } else {
-            currentLine += " " + word
-          }
-        }
-        if (currentLine.trim()) allLines.push(currentLine.trim())
+      const segs = parseBodyHTML(data.body)
+      let curLine: FWord[] = []
+      let curLen = 0
+
+      const flushLine = () => {
+        newFmtLines.push([...curLine])
+        allLines.push(`BODY:${newFmtLines.length - 1}`)
+        curLine = []
+        curLen = 0
       }
+
+      for (const seg of segs) {
+        if (seg.text === "\n") { flushLine(); continue }
+        for (const w of seg.text.split(/(\s+)/).filter(s => s.length > 0)) {
+          if (/^\s+$/.test(w)) continue
+          if (curLen > 0 && curLen + 1 + w.length > 80) flushLine()
+          const prefix = curLine.length > 0 ? " " : ""
+          curLine.push({ text: prefix + w, bold: seg.bold, italic: seg.italic, underline: seg.underline })
+          curLen += prefix.length + w.length
+        }
+      }
+      if (curLine.length > 0) flushLine()
     }
+    setFormattedBodyLines(newFmtLines)
     allLines.push("")
 
     // Signature
@@ -171,7 +225,7 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
 
     if (pageArray.length === 0) pageArray.push([])
     setPages(pageArray)
-  }, [data.recipientSalutation, data.recipientFirstName, data.recipientLastName, data.recipientClinicName, data.recipientClinicAddressLine1, data.recipientClinicAddressLine2, data.recipientEmail, data.cc1Salutation, data.cc1FirstName, data.cc1LastName, data.cc1ClinicName, data.cc1ClinicAddressLine1, data.cc1ClinicAddressLine2, data.cc1Email, data.cc2Salutation, data.cc2FirstName, data.cc2LastName, data.cc2ClinicName, data.cc2ClinicAddressLine1, data.cc2ClinicAddressLine2, data.cc2Email, data.cc3Salutation, data.cc3FirstName, data.cc3LastName, data.cc3ClinicName, data.cc3ClinicAddressLine1, data.cc3ClinicAddressLine2, data.cc3Email, data.cc4Salutation, data.cc4FirstName, data.cc4LastName, data.cc4ClinicName, data.cc4ClinicAddressLine1, data.cc4ClinicAddressLine2, data.cc4Email, data.date, data.patientName, data.patientDOB, data.patientAddressLine1, data.patientAddressLine2, data.patientPhone, data.body, data.signatureImage, data.senderPostNominals, data.senderProviderNumber, data.senderSpeciality, senderFullName])
+  }, [data.recipientSalutation, data.recipientFirstName, data.recipientLastName, data.recipientClinicName, data.recipientClinicAddressLine1, data.recipientClinicAddressLine2, data.recipientEmail, data.date, data.patientName, data.patientDOB, data.patientAddressLine1, data.patientAddressLine2, data.patientPhone, data.body, data.signatureImage, data.senderPostNominals, data.senderProviderNumber, data.senderSpeciality, senderFullName])
 
   
   useEffect(() => {
@@ -199,6 +253,44 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
       // Header
       drawHeader(ctx)
 
+      // CC block — top right, below header, page 1 only
+      if (validCCs.length > 0 && pageIndex === 0) {
+        const CC_FONT = 8
+        const CC_LINE_H = 12
+        const rightEdge = A4_WIDTH_PX - PADDING
+        let ccY = HEADER_HEIGHT + PADDING
+
+        // Measure where the name starts in "CC: {name}" so subsequent entries
+        // can be left-aligned under the first name, not under "CC:"
+        ctx.font = `bold ${CC_FONT}px 'Georgia', serif`
+        const firstLineWidth = ctx.measureText(`CC: ${validCCs[0].name}`).width
+        const ccLabelWidth = ctx.measureText("CC: ").width
+        const nameIndentX = rightEdge - firstLineWidth + ccLabelWidth
+
+        ctx.fillStyle = "#1a2332"
+
+        for (let i = 0; i < validCCs.length; i++) {
+          const cc = validCCs[i]
+
+          ctx.font = `bold ${CC_FONT}px 'Georgia', serif`
+          if (i === 0) {
+            ctx.textAlign = "right"
+            ctx.fillText(`CC: ${cc.name}`, rightEdge, ccY)
+          } else {
+            ctx.textAlign = "left"
+            ctx.fillText(cc.name, nameIndentX, ccY)
+          }
+          ccY += CC_LINE_H
+
+          ctx.font = `${CC_FONT}px 'Georgia', serif`
+          ctx.textAlign = "left"
+          ctx.fillText(cc.clinic, nameIndentX, ccY)
+          ccY += CC_LINE_H
+        }
+
+        ctx.textAlign = "left"
+      }
+
       // Content
       ctx.fillStyle = "#1a2332"
       ctx.font = "11px 'Georgia', serif"
@@ -222,12 +314,13 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
             ctx.fillText(content, PADDING, y)
             ctx.font = "11px 'Georgia', serif"
           }
-        } else if (line === "SIGIMG:" && sigImageLoaded) {
-          // Draw preloaded signature image
-          const sigHeight = 40
-          const sigWidth = (sigImageLoaded.width / sigImageLoaded.height) * sigHeight
-          ctx.drawImage(sigImageLoaded, PADDING, y - 8, sigWidth, sigHeight)
-          y += 24
+        } else if (line === "SIGIMG:") {
+          if (sigImageLoaded) {
+            const sigHeight = 40
+            const sigWidth = (sigImageLoaded.width / sigImageLoaded.height) * sigHeight
+            ctx.drawImage(sigImageLoaded, PADDING, y - 8, sigWidth, sigHeight)
+            y += 24
+          }
         } else if (line.startsWith("CRED:")) {
           ctx.font = "bold 11px 'Georgia', serif"
           ctx.fillText(line.slice(5), PADDING, y)
@@ -248,6 +341,9 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
           ctx.fillText(line, PADDING, y)
         } else if (line.startsWith("Yours Sincerely")) {
           ctx.fillText(line, PADDING, y)
+        } else if (line.startsWith("BODY:")) {
+          const fmtLine = formattedBodyLines[parseInt(line.slice(5))]
+          if (fmtLine && fmtLine.length > 0) drawFormattedBodyLine(ctx, fmtLine, PADDING, y)
         } else {
           ctx.fillText(line, PADDING, y)
         }
@@ -257,7 +353,7 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
       // Footer
       drawFooter(ctx, pageIndex + 1, pages.length)
     })
-  }, [pages, sigImageLoaded, data.footerStyle, data.senderClinicName, data.senderAddressLine1, data.senderAddressLine2, data.senderPhone, data.senderEmail, recipientFullName, data.footerStyle, data.colorScheme])
+  }, [pages, sigImageLoaded, validCCs, formattedBodyLines, data.footerStyle, data.senderClinicName, data.senderAddressLine1, data.senderAddressLine2, data.senderPhone, data.senderEmail, recipientFullName, data.colorScheme])
 
   function drawHeader(ctx: CanvasRenderingContext2D) {
     const scheme = COLOR_SCHEMES[(data.colorScheme as ColorSchemeKey)] ?? COLOR_SCHEMES.green

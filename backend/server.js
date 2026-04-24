@@ -609,15 +609,17 @@ aiRouter.post("/polish", requireFirebaseAuth, async (req, res) => {
       max_tokens: 1024,
       messages: [{
         role: "user",
-        content: `You are a medical secretary helping to polish referral letter content. 
-Please improve the following text by:
-1. Fixing any grammar and spelling errors
-2. Restructuring it into a professional medical letter format
-3. Keeping the same medical information and facts
-4. Using formal, professional language appropriate for a medical referral letter
-5. Return ONLY the polished text, no explanations or preamble
+        content: `You are a medical secretary. Polish the following clinical body text from a referral letter.
 
-Text to polish:
+Rules:
+- Fix grammar, spelling, and punctuation errors
+- Improve clarity and professional tone
+- Preserve all clinical facts, medications, dates, and details exactly
+- Do NOT add a salutation (e.g. "Dear Dr..."), subject line, closing (e.g. "Yours sincerely"), or signature block — the letter template handles those separately
+- Do NOT restructure into a full letter format — return only the body paragraphs
+- Return ONLY the polished text, no explanations or preamble
+
+Body text to polish:
 ${body}`
       }]
     });
@@ -1507,6 +1509,30 @@ firebaseAuthRouter.post("/signature", requireFirebaseAuth, async (req, res) => {
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /api/firebase-auth/signature-proxy — proxy user's signature for canvas rendering (bypasses Firebase Storage CORS)
+firebaseAuthRouter.get("/signature-proxy", requireFirebaseAuth, async (req, res) => {
+  try {
+    const result = await db.query(
+      "SELECT signature_image FROM firebase_users WHERE firebase_uid = $1",
+      [req.user.firebase_uid]
+    );
+    const signatureUrl = result.rows[0]?.signature_image;
+    if (!signatureUrl || !signatureUrl.startsWith("https://")) {
+      return res.status(404).json({ error: "No signature image found." });
+    }
+    const upstream = await fetch(signatureUrl);
+    if (!upstream.ok) {
+      return res.status(502).json({ error: "Failed to fetch signature from storage." });
+    }
+    const buffer = await upstream.arrayBuffer();
+    res.setHeader("Content-Type", upstream.headers.get("Content-Type") || "image/png");
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.send(Buffer.from(buffer));
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
 });
 
