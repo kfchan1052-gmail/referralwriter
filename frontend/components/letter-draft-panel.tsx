@@ -243,8 +243,10 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
       const ctx = canvas.getContext("2d")
       if (!ctx) return
 
-      canvas.width = A4_WIDTH_PX
-      canvas.height = A4_HEIGHT_PX
+      const dpr = Math.max(window.devicePixelRatio || 1, 2)
+      canvas.width = A4_WIDTH_PX * dpr
+      canvas.height = A4_HEIGHT_PX * dpr
+      ctx.scale(dpr, dpr)
 
       // Background
       ctx.fillStyle = "#ffffff"

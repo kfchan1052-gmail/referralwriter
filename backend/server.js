@@ -793,6 +793,9 @@ async function runSchemaMigrations() {
 
   // ── contact_details additions (continued) ────────────────────────────────
   await db.query(`ALTER TABLE contact_details ADD COLUMN IF NOT EXISTS website TEXT`);
+  await db.query(`ALTER TABLE contact_details ADD COLUMN IF NOT EXISTS colour_scheme VARCHAR(50)`);
+  await db.query(`ALTER TABLE contact_details ALTER COLUMN colour_scheme SET DEFAULT 'green'`);
+  await db.query(`UPDATE contact_details SET colour_scheme = 'green' WHERE colour_scheme IS NULL`);
 
   // ── FK constraint fixes ───────────────────────────────────────────────────
   // firebase_users.practitioner_id: change to ON DELETE SET NULL so deleting a
@@ -1033,7 +1036,7 @@ function presetSelectSql(extraWhere = "") {
   return `
     SELECT
       c.prac_id, c.practice_id, c.preset_name, c.is_default, c.is_searchable,
-      c.firebase_uid, c.practitioner_email, c.practitioner_phone_no,
+      c.firebase_uid, c.practitioner_email, c.practitioner_phone_no, c.colour_scheme,
       pr.practice_name, pr.phone_no, pr.practice_email, pr.fax,
       pr.unit_level, pr.street_no, pr.street_name, pr.street_type,
       pr.suburb, pr.state, pr.post_code, pr.address_line1, pr.address_line2,
@@ -1049,7 +1052,7 @@ function presetSelectSql(extraWhere = "") {
 firebaseAuthRouter.post("/locations", requireFirebaseAuth, async (req, res) => {
   const {
     // Preset fields
-    preset_name, is_default = false, is_searchable = false,
+    preset_name, is_default = false, is_searchable = false, colour_scheme,
     // Practitioner extra fields (only used if this is the user's first preset)
     speciality, ahpra_number, post_nominals,
     // Practice fields
@@ -1157,8 +1160,8 @@ firebaseAuthRouter.post("/locations", requireFirebaseAuth, async (req, res) => {
     await db.query(`
       INSERT INTO contact_details
         (prac_id, practice_id, preset_name, is_default, is_searchable,
-         firebase_uid, practitioner_email, practitioner_phone_no)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+         firebase_uid, practitioner_email, practitioner_phone_no, colour_scheme)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
     `, [
       prac_id, practice_id,
       preset_name          || practice_name || null,
@@ -1167,6 +1170,7 @@ firebaseAuthRouter.post("/locations", requireFirebaseAuth, async (req, res) => {
       req.user.firebase_uid,
       practitioner_email   || null,
       practitioner_phone_no|| null,
+      colour_scheme        || null,
     ]);
 
     // ── STEP D: Mark onboarding complete ───────────────────────────────────
@@ -1221,7 +1225,7 @@ firebaseAuthRouter.get("/locations", requireFirebaseAuth, async (req, res) => {
 firebaseAuthRouter.put("/locations/:practice_id", requireFirebaseAuth, async (req, res) => {
   const practice_id = parseInt(req.params.practice_id);
   const {
-    preset_name, is_default, is_searchable,
+    preset_name, is_default, is_searchable, colour_scheme,
     // Practice fields that can be updated
     practice_name, street_no, street_name, street_type, unit_level,
     suburb, state, post_code, phone_no, practice_email, fax,
@@ -1264,14 +1268,16 @@ firebaseAuthRouter.put("/locations/:practice_id", requireFirebaseAuth, async (re
         is_default            = COALESCE($2, is_default),
         is_searchable         = COALESCE($3, is_searchable),
         practitioner_email    = COALESCE($4, practitioner_email),
-        practitioner_phone_no = COALESCE($5, practitioner_phone_no)
-      WHERE prac_id = $6 AND practice_id = $7
+        practitioner_phone_no = COALESCE($5, practitioner_phone_no),
+        colour_scheme         = COALESCE($6, colour_scheme)
+      WHERE prac_id = $7 AND practice_id = $8
     `, [
       preset_name            ?? null,
       is_default             ?? null,
       is_searchable          ?? null,
       practitioner_email     ?? null,
       practitioner_phone_no  ?? null,
+      colour_scheme          ?? null,
       prac_id, practice_id,
     ]);
 

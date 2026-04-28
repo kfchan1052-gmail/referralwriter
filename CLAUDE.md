@@ -1,11 +1,11 @@
 # CLAUDE.md
-timestamp: Saturday, 18/4/2026 (updated)
+timestamp: Monday, 28/4/2026 (updated)
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project Overview
 
-ReferralWriter AI is a medical referral letter generator for dental/medical practitioners. It has a **Next.js frontend** and an **Express/Node backend** running as separate processes. The database is **PostgreSQL hosted on Railway**. Authentication is handled entirely via **Firebase Authentication** — session-based auth has been completely removed from `v2-development`.
+ReferralWriter AI is a medical referral letter generator for dental/medical practitioners. It has a **Next.js frontend** and an **Express/Node backend** running as separate processes. The database is **PostgreSQL hosted on Railway**. Authentication is handled entirely via **Firebase Authentication** — session-based auth has been completely removed from `v2-development`. Active development is on the `v3-development` branch.
 
 ## Running the App
 
@@ -203,6 +203,7 @@ cookie: {
 | GET | `/api/firebase-auth/profile/:firebase_uid` | Firebase | Get profile by UID |
 | PUT | `/api/firebase-auth/update-profile` | Firebase | Update personal/professional details |
 | POST | `/api/firebase-auth/signature` | Firebase | Save signature image URL (Firebase Storage URL, not base64) |
+| GET | `/api/firebase-auth/signature-proxy` | Firebase | Proxy-fetch signature image from Firebase Storage (avoids CORS/mixed-content issues) |
 | GET | `/api/firebase-auth/locations` | Firebase | List user's practice locations (presets) |
 | POST | `/api/firebase-auth/locations` | Firebase | Add a practice location preset |
 | PUT | `/api/firebase-auth/locations/:id` | Firebase | Edit a practice location preset |
@@ -230,7 +231,7 @@ cookie: {
 ### Settings Page Tab Structure (`/settings`)
 | Tab | Content |
 |-----|---------|
-| **Profile** | Personal Details (name, salutation, phone), Professional Details (speciality, AHPRA, provider number, post-nominals), Practice Details (clinic name, address), Signature editor (Use Saved / Draw modes, saves to Firebase Storage) |
+| **Profile** | Personal Details (name, salutation, phone), Professional Details (speciality, AHPRA, provider number, post-nominals), Signature editor (Use Saved / Draw modes, saves to Firebase Storage) |
 | **Account** | Change Password, Change Email, Danger Zone (delete account) |
 | **Information Presets** | Practice location preset management (add, edit, delete, set default, toggle searchable) |
 | **Subscription** | Subscription info (placeholder) |
@@ -254,7 +255,7 @@ cookie: {
 | Section | Collapsible | Notes |
 |---------|-------------|-------|
 | **USER INFO** | Yes | Summary line (name + speciality). Edit Info button links to `/settings?tab=profile`. Signature shown read-only. |
-| **SENDER PRACTICE LOCATION** | Yes | Standalone section below USER INFO. Fields: Clinic Name, Practice Website, Address Line 1 & 2, Phone, Email, Fax. Preset selector loads saved locations. |
+| **SENDER PRACTICE LOCATION** | Yes | Standalone section below USER INFO. Preset selector at top loads saved locations. Fields: Practice Location (renamed from Clinic Name), Practice Website, Address Line 1 & 2, Phone, Email, Fax. Read-only Header/Footer Colour Scheme display (reflects selected preset's `colour_scheme`; edit via Settings → Information Presets). |
 | **DATE** | Yes | Letter date field. |
 | **RECIPIENT** | Header always visible | Summary line (name + speciality + clinic) shown when collapsed. Search button opens `RecipientSearchDialog`. Dynamic "+ Add Recipient" button adds up to 4 extra CC recipient subsections (cc1–cc4). Each subsection has a coloured header, its own search, and a trash bin remove button. |
 | **PATIENT** | Yes | Patient name, DOB, address, phone. |
@@ -287,7 +288,7 @@ ATTN: {recipientSalutation} {recipientFirstName} {recipientLastName}[, CC: {cc1N
 | `lib/api.ts` | `fetchWithAuth()` — adds Firebase Bearer token to all API requests |
 | `lib/letter-context.tsx` | `LetterData` context — holds all letter form state (sender, recipient, cc1–cc4, patient, body, styles) |
 | `lib/color-schemes.ts` | 8 colour scheme definitions (background/text/accent) for letter header/footer |
-| `lib/presets.ts` | `LocationPreset` type + helpers to fetch/format practice location presets. Includes `website` field. |
+| `lib/presets.ts` | `LocationPreset` type + helpers to fetch/format practice location presets. Includes `website` and `colour_scheme` fields. |
 | `lib/upload-signature.ts` | `uploadSignatureToStorage()` — uploads signature data URL to Firebase Storage, returns download URL |
 | `lib/config.ts` | `API_URL` constant from `NEXT_PUBLIC_API_URL` |
 | `lib/types.ts` | Shared TypeScript types — `User` interface |
@@ -319,7 +320,7 @@ The signature image URL is stored per-user in `firebase_users.signature_image` a
 | `users` | Legacy session-auth users (not used in v2-development) |
 | `practitioner` | Imported practitioner directory |
 | `practice` | Practice records (augmented with `fax`, `address_line1`, `address_line2`, `website`) |
-| `contact_details` | Practitioner–practice associations + location presets (augmented with `preset_name`, `is_default`, `is_searchable`, `firebase_uid`, `website`) |
+| `contact_details` | Practitioner–practice associations + location presets (augmented with `preset_name`, `is_default`, `is_searchable`, `firebase_uid`, `website`, `colour_scheme`) |
 | `firebase_users` | App users authenticated via Firebase |
 | `session` | Legacy express-session store (not used in v2-development) |
 
@@ -352,7 +353,7 @@ created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ### Schema Migrations
 `server.js` runs idempotent `ALTER TABLE … ADD COLUMN IF NOT EXISTS` migrations at startup via `runSchemaMigrations()`. These cover:
 - `firebase_users`: `practitioner_id`, `onboarding_complete`
-- `contact_details`: `preset_name`, `is_default`, `is_searchable`, `firebase_uid`, `website`
+- `contact_details`: `preset_name`, `is_default`, `is_searchable`, `firebase_uid`, `website`, `colour_scheme` (default `'green'`)
 - `practice`: `fax`, `address_line1`, `address_line2`, `website`
 - FK constraint fixes: `firebase_users.practitioner_id` → `ON DELETE SET NULL`, `contact_details.prac_id` → `ON DELETE CASCADE`
 
@@ -368,7 +369,8 @@ created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 | `option2-dictation` | Adds global dictation popup |
 | `postgres-migration` | Migrated from SQLite to PostgreSQL, session-based auth |
 | `dev` | Previous development branch |
-| `v2-development` | **Current** — Firebase auth, onboarding, presets, settings, colour schemes, multi-recipient CC |
+| `v2-development` | Firebase auth, onboarding, presets, settings, colour schemes, multi-recipient CC |
+| `v3-development` | **Current** — UI/UX polish: Gmail-style email panel, HiDPI canvas, reduced spacing, Global Dictate removed, colour scheme per preset, preset modal redesign |
 | `sqlite-backup` | SQLite database backup |
 | `screenshot` | Screenshot capture feature branch |
 
@@ -389,12 +391,42 @@ created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 - `NODE_ENV=production` should be set on Railway; no longer affects cookie config (sessions removed) but may affect other behaviour
 - Railway may pause free-tier projects when usage limits are exceeded — check billing dashboard
 
+## Recent Changes (as of 28/4/2026)
+
+- **Email panel redesigned**: `email-letter-panel.tsx` redesigned to Gmail-compose style — vertical row layout (From / To / Cc / Subject / Attachments), bare `<input>` elements with `divide-y` borders, read-only From field showing `senderName <email>`. Removed duplicate "Email Letter" heading. Toggle button in `app/page.tsx` renamed to "✉ Email Panel".
+- **Canvas resolution improved**: `letter-draft-panel.tsx` now uses `devicePixelRatio` scaling for sharp HiDPI/Retina rendering. Canvas pixel buffer is scaled by `Math.max(window.devicePixelRatio, 2)` with `ctx.scale(dpr, dpr)` so all drawing uses logical pixels. PDF export is unaffected (jsPDF uses fixed A4 mm dimensions).
+- **Global Dictate button removed**: Disabled "Global Dictate" button removed from control panel header entirely. All related imports (`GlobalDictationPopup`, `SenderSearchDialog`, `Tooltip*`, `Info`) and state variables removed. In-section dictation buttons (Patient, Body) are unchanged.
+- **Practice Details section removed from Settings**: The "Practice Details" collapsible (clinic name, address fields) removed from Settings → Profile tab. Those fields (`clinic_name`, `address_line1`, `address_line2`) are no longer saved from the profile form.
+- **Colour scheme added to location presets**: `colour_scheme` column added to `contact_details` table (default `'green'`). Preset modal (`preset-modal.tsx`) now includes a Header/Footer Colour Scheme dropdown with colour swatches. Control panel Sender Practice Location section shows a read-only colour scheme display that reflects the selected preset; applies to letter via `applyPreset()`. Stored per-user per-location (not globally per practice).
+- **Control panel padding reduced**: Vertical spacing reduced to approximately half original values — main container `gap-6 p-4` → `gap-3 p-3`, section header padding `py-1` → `py-0.5`, expanded content `gap-2 mt-2` → `gap-1.5 mt-1`.
+- **Preset Name field removed**: `preset_name` field removed from Add/Edit Location modal. Practice name alone identifies the preset.
+- **Website and Colour Scheme fields added to preset modal**: `preset-modal.tsx` now includes Website input and Header/Footer Colour Scheme select (8 colour options with swatches).
+- **"Clinic Name" renamed to "Practice Location"**: The standalone Clinic Name input in the Sender Practice Location section of the control panel renamed to "Practice Location". Collapsed preview shows this value as the first line.
+- **"Practice Location" label removed above preset selector**: The standalone label that previously sat above the preset dropdown was removed. The dropdown is now unlabelled (self-evident from context).
+- **Polish function bug fixed**: AI Polish button in the Body section now works correctly.
+- **Signature proxy endpoint added**: `GET /api/firebase-auth/signature-proxy` added to backend — proxies the Firebase Storage signature image to avoid CORS/mixed-content issues when rendering the signature on the letter canvas.
+
+---
+
+## Recent Changes (as of 24/4/2026)
+
+- **Global dictation parsing fixed**: `global-dictation-popup.tsx` and the `/api/ai/parse-dictation` route in `backend/server.js` updated so the AI correctly splits dictated speech into three separate outputs: (1) clinical body text → letter body field only, (2) patient name/DOB/phone → patient fields, (3) recipient name/speciality/suburb → pre-fills recipient search. Previously the entire dictated text was going verbatim into the letter body.
+- **Patient Information collapsed preview**: Control panel now shows a one-line preview of patient details when the Patient Information section is collapsed — matching the existing behaviour of the User Info section. Preview only displays when all three fields (patient name, DOB, phone) are populated. Implemented in `frontend/components/control-panel.tsx`.
+- **Rich text body editor**: Letter body field upgraded to support rich text editing.
+- **CC preview**: CC recipient sections now show a collapsed preview line when the CC subsection is collapsed.
+- **Signature proxy**: Signature image loading updated (proxy fix).
+- **Preset preview relocation**: Practice location preset preview UI element moved to a new position in the control panel layout.
+- **Salutation defaults**: Default salutation values applied consistently across sender, recipient, and CC fields.
+- **Committed and deployed**: All above changes committed to `v2-development` branch with message `"feat: rich text body editor, CC preview, patient preview, signature proxy, polish fix, preset preview relocation, salutation defaults"` and pushed to GitHub/Railway.
+
+---
+
 ## Recent Changes (as of 18/4/2026)
 
 - **Firebase Authentication**: Replaced session-based auth entirely. Removed `express-session`, `connect-pg-simple`, `/api/auth/*` routes, `requireAuth`/`requireAdmin` middleware, and `login-page.tsx`. Users sign in via Firebase; all API calls use `Authorization: Bearer <token>`. `requireFirebaseAuth` middleware verifies tokens using Firebase Admin SDK.
 - **`firebase_users` table**: New table stores per-user profile data (name, salutation, speciality, clinic, address, phone, AHPRA, provider number, signature URL, onboarding status).
 - **Onboarding flow**: First-time users redirected to `/onboarding` to set up profile and first practice location.
-- **Settings page** (`/settings`): Four-tab page — Profile (personal + professional + practice details + signature editor), Account (password/email change + danger zone), Information Presets (location management), Subscription.
+- **Settings page** (`/settings`): Four-tab page — Profile (personal + professional + signature editor), Account (password/email change + danger zone), Information Presets (location management), Subscription.
 - **Signature moved to Settings**: Draw/save UI in Settings → Profile tab. Control panel shows signature read-only. Signature stored as Firebase Storage URL in `firebase_users.signature_image`.
 - **Practice location presets**: Multiple locations per user, set default, toggle visibility in recipient search. Managed via `/api/firebase-auth/locations` endpoints and Settings → Information Presets tab. Presets include `website` field.
 - **Practice Website field**: Added `website` column to `practice` and `contact_details` tables. Shown in Sender Practice Location section of control panel.

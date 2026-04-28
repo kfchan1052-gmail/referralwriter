@@ -2,10 +2,7 @@
 
 import React, { useEffect, useState, useRef, forwardRef, useImperativeHandle } from "react"
 import { useLetterData } from "@/lib/letter-context"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Mail, Paperclip, X, CheckCircle, AlertCircle, Loader2 } from "lucide-react"
+import { Paperclip, X, CheckCircle, AlertCircle } from "lucide-react"
 import { API_URL } from "@/lib/config"
 import type { ScreenshotFile } from "@/components/screenshot-panel"
 
@@ -21,52 +18,38 @@ export const EmailLetterPanel = forwardRef<EmailLetterPanelRef, { screenshotAtta
   const [sendStatus, setSendStatus] = useState<"idle" | "sending" | "success" | "error">("idle")
   const [sendError, setSendError] = useState("")
 
-  // Editable email fields — auto-populated from context, user can override
   const [to, setTo] = useState("")
   const [from, setFrom] = useState("")
   const [cc, setCC] = useState("")
   const [subject, setSubject] = useState("")
 
-  // Sync TO from recipient email
-  useEffect(() => {
-    setTo(data.recipientEmail)
-  }, [data.recipientEmail])
+  useEffect(() => { setTo(data.recipientEmail) }, [data.recipientEmail])
+  useEffect(() => { setFrom(data.senderEmail) }, [data.senderEmail])
 
-  // Sync FROM from sender email
   useEffect(() => {
-    setFrom(data.senderEmail)
-  }, [data.senderEmail])
+    setCC([data.cc1Email, data.cc2Email, data.cc3Email, data.cc4Email].filter(Boolean).join(", "))
+  }, [data.cc1Email, data.cc2Email, data.cc3Email, data.cc4Email])
 
-  // Sync CC from sender email + all CC recipient emails
-  useEffect(() => {
-    setCC([data.senderEmail, data.cc1Email, data.cc2Email, data.cc3Email, data.cc4Email].filter(Boolean).join(", "))
-  }, [data.senderEmail, data.cc1Email, data.cc2Email, data.cc3Email, data.cc4Email])
-
-  // Sync SUBJECT from recipient, CC slots, patient, and date
   useEffect(() => {
     const recipientName = [data.recipientSalutation, data.recipientFirstName, data.recipientLastName].filter(Boolean).join(" ")
     const attn = `ATTN: ${recipientName}`
-
     const ccSlots = [
       { sal: data.cc1Salutation, first: data.cc1FirstName, last: data.cc1LastName },
       { sal: data.cc2Salutation, first: data.cc2FirstName, last: data.cc2LastName },
       { sal: data.cc3Salutation, first: data.cc3FirstName, last: data.cc3LastName },
       { sal: data.cc4Salutation, first: data.cc4FirstName, last: data.cc4LastName },
     ].filter(s => s.first || s.last)
-
     let ccPart = ""
     if (ccSlots.length > 0) {
       const ccNames = ccSlots.map(s => [s.sal, s.first, s.last].filter(Boolean).join(" "))
       ccPart = `, CC: ${ccNames.join(", ")}`
     }
-
     let rePart = ""
     if (data.patientName) {
       rePart = ` - RE: ${data.patientName}`
       if (data.patientDOB) rePart += ` DOB ${data.patientDOB}`
       if (data.date) rePart += ` (Correspondence dated: ${data.date})`
     }
-
     setSubject(`${attn}${ccPart}${rePart}`)
   }, [
     data.recipientSalutation, data.recipientFirstName, data.recipientLastName,
@@ -83,12 +66,12 @@ export const EmailLetterPanel = forwardRef<EmailLetterPanelRef, { screenshotAtta
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files
-    if (files) setAttachments((prev) => [...prev, ...Array.from(files)])
+    if (files) setAttachments(prev => [...prev, ...Array.from(files)])
     if (fileInputRef.current) fileInputRef.current.value = ""
   }
 
   function removeAttachment(index: number) {
-    setAttachments((prev) => prev.filter((_, i) => i !== index))
+    setAttachments(prev => prev.filter((_, i) => i !== index))
   }
 
   async function handleSendEmail() {
@@ -102,10 +85,7 @@ export const EmailLetterPanel = forwardRef<EmailLetterPanelRef, { screenshotAtta
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          to,
-          from,
-          cc: cc || undefined,
-          subject,
+          to, from, cc: cc || undefined, subject,
           html: [
             `<p>Dear ${data.recipientSalutation} ${data.recipientLastName},</p>`,
             `<p>Please find enclosed the referral letter for your patient <strong>${data.patientName}</strong>.</p>`,
@@ -121,87 +101,104 @@ export const EmailLetterPanel = forwardRef<EmailLetterPanelRef, { screenshotAtta
     } catch { setSendStatus("error"); setSendError("Could not connect to backend. Is the server running?") }
   }
 
+  const senderName = [data.senderSalutation, data.senderFirstName, data.senderLastName].filter(Boolean).join(" ")
+  const fromDisplay = senderName && from ? `${senderName} <${from}>` : from || senderName || "—"
+  const letterFilename = subject ? `${subject.slice(0, 60)}.pdf` : "Letter.pdf"
+
   return (
-    <div className="border-t border-border bg-card">
-      <div className="flex items-center gap-2 border-b border-border px-4 py-2">
-        <Mail className="h-4 w-4 text-primary" />
-        <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">Email Letter</h2>
+    <div className="bg-card text-xs divide-y divide-border/50">
+
+      {/* From — read-only display */}
+      <div className="flex items-center px-4 py-2 gap-3">
+        <span className="w-10 flex-shrink-0 text-muted-foreground">From</span>
+        <span className="truncate text-foreground/80">{fromDisplay}</span>
       </div>
-      <div className="flex flex-col gap-2 p-3">
-        <div>
-          <Label htmlFor="emailSubject" className="text-xs text-muted-foreground">Subject</Label>
-          <Input
-            id="emailSubject"
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-            className="h-8 text-xs"
-            placeholder="Subject"
-          />
-        </div>
-        <div className="flex items-end gap-3">
-          <div className="w-2/5">
-            <Label htmlFor="emailTo" className="text-xs text-muted-foreground">To</Label>
-            <Input
-              id="emailTo"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-              className="h-8 text-xs"
-              placeholder="Recipient email"
-            />
-          </div>
-          <div className="w-2/5">
-            <Label htmlFor="emailFrom" className="text-xs text-muted-foreground">From</Label>
-            <Input
-              id="emailFrom"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-              className="h-8 text-xs"
-              placeholder="Sender email"
-            />
-          </div>
-          <div className="flex-1">
-            <Label htmlFor="emailCC" className="text-xs text-muted-foreground">CC</Label>
-            <Input
-              id="emailCC"
-              value={cc}
-              onChange={(e) => setCC(e.target.value)}
-              className="h-8 text-xs"
-              placeholder="CC emails (comma-separated)"
-            />
-          </div>
-        </div>
-        <div>
-          <Label className="text-xs text-muted-foreground">Attachments</Label>
-          <div className="mt-1 flex flex-col gap-1.5">
-            <div className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs text-foreground">
-              <Paperclip className="h-3 w-3 flex-shrink-0 text-primary" />
-              <span className="truncate">{subject ? `${subject}.pdf` : "Letter.pdf"}</span>
-            </div>
-            {attachments.map((file, index) => (
-              <div key={`${file.name}-${index}`} className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs text-foreground">
-                <Paperclip className="h-3 w-3 flex-shrink-0 text-muted-foreground" />
-                <span className="truncate">{file.name}</span>
-                <button type="button" onClick={() => removeAttachment(index)} className="ml-auto flex-shrink-0 rounded-sm hover:bg-destructive/20" aria-label={`Remove ${file.name}`}>
-                  <X className="h-3 w-3 text-muted-foreground hover:text-destructive" />
-                </button>
-              </div>
-            ))}
-            {screenshotAttachments.map((file) => (
-              <div key={`screenshot-${file.name}`} className="flex items-center gap-1 rounded-md bg-primary/10 border border-primary/20 px-2 py-1 text-xs text-foreground">
-                <Paperclip className="h-3 w-3 flex-shrink-0 text-primary" />
-                <span className="truncate">{file.name}</span>
-                <span className="ml-auto flex-shrink-0 text-primary/60 text-[10px]">screenshot</span>
-              </div>
-            ))}
-            <input ref={fileInputRef} type="file" multiple className="hidden" onChange={handleFileChange} />
-            <Button variant="outline" size="sm" onClick={handleAddAttachment} className="mt-0.5 h-7 w-fit bg-transparent text-xs">
-              <Paperclip className="mr-1 h-3 w-3" />Add More Attachments
-            </Button>
-          </div>
-        </div>
-        {sendStatus === "success" && <p className="flex items-center gap-1 text-xs text-green-600 pt-1"><CheckCircle className="h-3 w-3" /> Email sent successfully!</p>}
-        {sendStatus === "error" && <p className="flex items-center gap-1 text-xs text-red-500 pt-1"><AlertCircle className="h-3 w-3" /> {sendError}</p>}
+
+      {/* To */}
+      <div className="flex items-center px-4 py-1.5 gap-3">
+        <span className="w-10 flex-shrink-0 text-muted-foreground">To</span>
+        <input
+          value={to}
+          onChange={e => setTo(e.target.value)}
+          className="flex-1 bg-transparent outline-none placeholder:text-muted-foreground/40 text-foreground py-0.5"
+          placeholder="Add recipient"
+        />
       </div>
+
+      {/* Cc */}
+      <div className="flex items-center px-4 py-1.5 gap-3">
+        <span className="w-10 flex-shrink-0 text-muted-foreground">Cc</span>
+        <input
+          value={cc}
+          onChange={e => setCC(e.target.value)}
+          className="flex-1 bg-transparent outline-none placeholder:text-muted-foreground/40 text-foreground py-0.5"
+          placeholder="Add Cc"
+        />
+      </div>
+
+      {/* Subject */}
+      <div className="flex items-center px-4 py-1.5 gap-3">
+        <span className="w-10 flex-shrink-0 text-muted-foreground">Subject</span>
+        <input
+          value={subject}
+          onChange={e => setSubject(e.target.value)}
+          className="flex-1 bg-transparent outline-none placeholder:text-muted-foreground/40 text-foreground py-0.5"
+          placeholder="Subject"
+        />
+      </div>
+
+      {/* Attachments */}
+      <div className="px-4 pt-2 pb-3 flex flex-col gap-1">
+        {/* Letter PDF — always present */}
+        <div className="flex items-center gap-1.5 text-foreground/70">
+          <Paperclip className="h-3 w-3 flex-shrink-0 text-primary" />
+          <span className="truncate">{letterFilename}</span>
+        </div>
+
+        {attachments.map((file, index) => (
+          <div key={`${file.name}-${index}`} className="flex items-center gap-1.5 text-foreground/70">
+            <Paperclip className="h-3 w-3 flex-shrink-0 text-muted-foreground" />
+            <span className="truncate">{file.name}</span>
+            <button
+              type="button"
+              onClick={() => removeAttachment(index)}
+              className="ml-auto flex-shrink-0 hover:text-destructive"
+              aria-label={`Remove ${file.name}`}
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        ))}
+
+        {screenshotAttachments.map(file => (
+          <div key={`screenshot-${file.name}`} className="flex items-center gap-1.5 text-foreground/70">
+            <Paperclip className="h-3 w-3 flex-shrink-0 text-primary" />
+            <span className="truncate">{file.name}</span>
+            <span className="ml-auto flex-shrink-0 text-primary/50 text-[10px]">screenshot</span>
+          </div>
+        ))}
+
+        <input ref={fileInputRef} type="file" multiple className="hidden" onChange={handleFileChange} />
+        <button
+          type="button"
+          onClick={handleAddAttachment}
+          className="mt-0.5 w-fit text-muted-foreground hover:text-foreground transition-colors"
+        >
+          + Add attachment
+        </button>
+      </div>
+
+      {/* Status */}
+      {sendStatus === "success" && (
+        <div className="flex items-center gap-1.5 px-4 py-2 text-green-600">
+          <CheckCircle className="h-3 w-3" /> Email sent successfully!
+        </div>
+      )}
+      {sendStatus === "error" && (
+        <div className="flex items-center gap-1.5 px-4 py-2 text-red-500">
+          <AlertCircle className="h-3 w-3" /> {sendError}
+        </div>
+      )}
     </div>
   )
 })

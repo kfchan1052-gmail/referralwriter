@@ -197,7 +197,7 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
               className="w-full flex items-center justify-between px-4 py-2 bg-primary/10 border-t-2 border-primary hover:bg-primary/20 transition-colors"
               title={emailPanelOpen ? "Collapse email panel" : "Expand email panel"}
             >
-              <span className="text-xs font-semibold text-primary uppercase tracking-wider">✉ Email Letter</span>
+              <span className="text-xs font-semibold text-primary uppercase tracking-wider">✉ Email Panel</span>
               {emailPanelOpen
                 ? <ChevronDown className="h-4 w-4 text-primary" />
                 : <ChevronUp className="h-4 w-4 text-primary" />

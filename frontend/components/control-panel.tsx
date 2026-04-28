@@ -24,12 +24,8 @@ import {
   ChevronUp,
   Sparkles,
   Loader2,
-  Info,
 } from "lucide-react"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
-import { GlobalDictationPopup, type ParsedFields } from "@/components/global-dictation-popup"
-import { SenderSearchDialog, type SenderSearchInitial } from "@/components/sender-search-dialog"
 import { API_URL } from "@/lib/config"
 import { firebaseAuth } from "@/lib/firebase"
 
@@ -85,7 +81,6 @@ const CC_SLOTS: CCSlot[] = ["cc1", "cc2", "cc3", "cc4"]
 export function ControlPanel() {
   const { data, updateField } = useLetterData()
   const router = useRouter()
-  const [showDictationPopup, setShowDictationPopup] = useState(false)
   const [isDictatingBody, setIsDictatingBody] = useState(false)
   const [isDictatingPatient, setIsDictatingPatient] = useState(false)
   const [isEditingUserInfo, setIsEditingUserInfo] = useState(false)
@@ -93,12 +88,6 @@ export function ControlPanel() {
   const [extraRecipients, setExtraRecipients] = useState<CCSlot[]>([])
   const [openCC, setOpenCC] = useState<Partial<Record<CCSlot, boolean>>>({})
   const [ccSearchSlot, setCCSearchSlot] = useState<CCSlot | null>(null)
-
-  const [senderSearchOpen, setSenderSearchOpen] = useState(false)
-  const [senderSearchInitial, setSenderSearchInitial] = useState<SenderSearchInitial>({})
-
-  const [recipientSearchOpen, setRecipientSearchOpen] = useState(false)
-  const [recipientSearchInitial, setRecipientSearchInitial] = useState<Record<string, string>>({})
 
   // ── Collapsible section states ──────────────────────────────────────────
   const [openSender, setOpenSender]                   = useState(false)
@@ -214,6 +203,7 @@ export function ControlPanel() {
     updateField("senderPhone",         p.phone_no || p.practitioner_phone_no || "")
     updateField("senderEmail",         p.practice_email || p.practitioner_email || "")
     updateField("senderWebsite",       p.website || "")
+    updateField("colorScheme",         p.colour_scheme || "green")
   }
 
   function handlePresetChange(practiceIdStr: string) {
@@ -509,27 +499,18 @@ export function ControlPanel() {
 
 
 <div className="border-b border-border">
-  <div className="flex items-center justify-between px-4 py-3">
+  <div className="flex items-center px-4 py-3">
     <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">Control Panel</h2>
-    <Button
-      variant="outline"
-      size="sm"
-      disabled
-      className="relative opacity-40 cursor-not-allowed"
-    >
-      <Mic className="mr-1.5 h-3.5 w-3.5" />
-      Global Dictate
-    </Button>
   </div>
 </div>
 
 
 
       <ScrollArea className="flex-1">
-        <div className="flex flex-col gap-6 p-4">
+        <div className="flex flex-col gap-3 p-3">
           {/* User / Sender Info*/}
           <section>
-            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenSender(o => !o)}>
+            <button className="w-full flex items-center justify-between py-0.5" onClick={() => setOpenSender(o => !o)}>
               <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">User Info</Label>
               <div className="flex items-center gap-1">
                 <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => { e.stopPropagation(); router.push("/settings?tab=profile") }}>
@@ -540,7 +521,7 @@ export function ControlPanel() {
               </div>
             </button>
             {!openSender && (
-              <button className="w-full text-left mt-1" onClick={() => setOpenSender(true)}>
+              <button className="w-full text-left mt-0.5" onClick={() => setOpenSender(true)}>
                 <p className="text-sm font-medium text-foreground leading-snug">
                   {[data.senderSalutation, data.senderFirstName, data.senderLastName].filter(Boolean).join(" ")}
                   {data.senderPostNominals ? ` ${data.senderPostNominals}` : ""}
@@ -548,7 +529,7 @@ export function ControlPanel() {
                 </p>
               </button>
             )}
-            {openSender && <div className="flex flex-col gap-2 mt-2">
+            {openSender && <div className="flex flex-col gap-1.5 mt-1">
               <div>
                 <Label className="text-xs text-muted-foreground">Salutation</Label>
                 {isEditingUserInfo ? (
@@ -652,59 +633,50 @@ export function ControlPanel() {
 
           {/* Sender Practice Location */}
           <section>
-            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenSenderPractice(o => !o)}>
+            <button className="w-full flex items-center justify-between py-0.5" onClick={() => setOpenSenderPractice(o => !o)}>
               <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Sender Practice Location</Label>
               {openSenderPractice ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
             </button>
-            {!openSenderPractice && selectedPracticeId && presets.find(p => p.practice_id === selectedPracticeId) && (
-              <button className="w-full text-left mt-1" onClick={() => setOpenSenderPractice(true)}>
-                <p className="text-xs text-muted-foreground">
-                  {presetLabel(presets.find(p => p.practice_id === selectedPracticeId)!)}
-                </p>
+            {!openSenderPractice && (data.senderClinicName || selectedPracticeId) && (
+              <button className="w-full text-left mt-0.5" onClick={() => setOpenSenderPractice(true)}>
+                {data.senderClinicName && (
+                  <p className="text-sm font-medium text-foreground leading-snug">{data.senderClinicName}</p>
+                )}
+                {selectedPracticeId && presets.find(p => p.practice_id === selectedPracticeId) && (
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {presetLabel(presets.find(p => p.practice_id === selectedPracticeId)!)}
+                  </p>
+                )}
               </button>
             )}
-            {openSenderPractice && <div className="flex flex-col gap-2 mt-2">
-              <div>
-                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Practice Location
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Info className="h-3.5 w-3.5 text-muted-foreground cursor-help inline-block ml-1" />
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>This is a placeholder</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </Label>
-                <div className="flex items-center gap-2 mt-1">
-                  <Select
-                    value={selectedPracticeId?.toString() ?? ""}
-                    onValueChange={handlePresetChange}
-                  >
-                    <SelectTrigger className="flex-1">
-                      <SelectValue placeholder={presets.length === 0 ? "No locations saved" : "Choose a location"} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {presets.map(p => (
-                        <SelectItem key={p.practice_id} value={p.practice_id.toString()}>
-                          {presetLabel(p)}{p.is_default ? " ★" : ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    variant="ghost" size="sm" className="h-8 px-2 flex-shrink-0"
-                    onClick={() => setPresetModalOpen(true)}
-                  >
-                    <Pencil className="mr-1 h-3 w-3" />
-                    <span className="text-xs">Add New</span>
-                  </Button>
-                </div>
+            {openSenderPractice && <div className="flex flex-col gap-1.5 mt-1">
+              <div className="flex items-center gap-2">
+                <Select
+                  value={selectedPracticeId?.toString() ?? ""}
+                  onValueChange={handlePresetChange}
+                >
+                  <SelectTrigger className="flex-1">
+                    <SelectValue placeholder={presets.length === 0 ? "No locations saved" : "Choose a location"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {presets.map(p => (
+                      <SelectItem key={p.practice_id} value={p.practice_id.toString()}>
+                        {presetLabel(p)}{p.is_default ? " ★" : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  variant="ghost" size="sm" className="h-8 px-2 flex-shrink-0"
+                  onClick={() => setPresetModalOpen(true)}
+                >
+                  <Pencil className="mr-1 h-3 w-3" />
+                  <span className="text-xs">Add New</span>
+                </Button>
               </div>
 
               <div>
-                <Label htmlFor="senderClinicName" className="text-xs text-muted-foreground">Clinic Name</Label>
+                <Label htmlFor="senderClinicName" className="text-xs text-muted-foreground">Practice Location</Label>
                 <Input id="senderClinicName" value={data.senderClinicName}
                   onChange={e => updateField("senderClinicName", e.target.value)} placeholder="Clinic name" />
               </div>
@@ -739,6 +711,27 @@ export function ControlPanel() {
                   onChange={e => updateField("senderProviderNumber", e.target.value)} placeholder="Provider number" />
               </div>
 
+              {(() => {
+                const selectedPreset = presets.find(p => p.practice_id === selectedPracticeId)
+                const schemeKey = (selectedPreset?.colour_scheme || "green") as ColorSchemeKey
+                const scheme = COLOR_SCHEMES[schemeKey] ?? COLOR_SCHEMES.green
+                const schemeNames: Record<ColorSchemeKey, string> = {
+                  green: "Forest Green", blue: "Sky Blue", grey: "Slate Grey", pink: "Soft Pink",
+                  orange: "Warm Orange", cyan: "Ocean Cyan", magenta: "Berry Magenta", purple: "Lavender Purple",
+                }
+                return (
+                  <div>
+                    <Label className="text-xs text-muted-foreground">Header / Footer Colour Scheme</Label>
+                    <div className="flex items-center gap-2 mt-1 h-9 px-3 rounded-md border border-border bg-muted/50">
+                      <span className="inline-block w-3 h-3 rounded-sm flex-shrink-0"
+                        style={{ backgroundColor: scheme.background, border: `1px solid ${scheme.accent}` }} />
+                      <span className="text-sm text-foreground">{schemeNames[schemeKey] ?? schemeKey}</span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">Edit in Settings → Information Presets</p>
+                  </div>
+                )
+              })()}
+
               <PresetModal
                 open={presetModalOpen}
                 preset={null}
@@ -757,7 +750,7 @@ export function ControlPanel() {
 
           {/* Date */}
           <section>
-            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenDate(o => !o)}>
+            <button className="w-full flex items-center justify-between py-0.5" onClick={() => setOpenDate(o => !o)}>
               <div className="flex items-center gap-2">
                 <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Date</Label>
                 {!openDate && (
@@ -769,7 +762,7 @@ export function ControlPanel() {
             {openDate && (
               <Input
                 type="date"
-                className="mt-2"
+                className="mt-1"
                 value={(() => {
                   const d = new Date(data.date)
                   if (isNaN(d.getTime())) return ""
@@ -792,7 +785,7 @@ export function ControlPanel() {
 
           {/* Recipient */}
           <section>
-            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenRecipient(o => !o)}>
+            <button className="w-full flex items-center justify-between py-0.5" onClick={() => setOpenRecipient(o => !o)}>
               <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Recipient</Label>
               <div className="flex items-center gap-1">
                 <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => { e.stopPropagation(); setIsSearchOpen(true) }}>
@@ -803,7 +796,7 @@ export function ControlPanel() {
               </div>
             </button>
             {!openRecipient && [data.recipientSalutation, data.recipientFirstName, data.recipientLastName, data.recipientSpeciality, data.recipientClinicName].some(Boolean) && (
-              <button className="w-full text-left mt-1" onClick={() => setOpenRecipient(true)}>
+              <button className="w-full text-left mt-0.5" onClick={() => setOpenRecipient(true)}>
                 <p className="text-sm font-medium text-foreground leading-snug">
                   {[data.recipientSalutation, data.recipientFirstName, data.recipientLastName].filter(Boolean).join(" ")}
                   {data.recipientSpeciality ? ` — ${data.recipientSpeciality}` : ""}
@@ -823,7 +816,7 @@ export function ControlPanel() {
                 ] as { sal: string; first: string; last: string; clinic: string; spec: string }[])
                   .filter(cc => cc.sal && cc.first && cc.last && cc.clinic)
                   .map((cc, i) => (
-                    <div key={i} className="mt-1 pl-2 border-l-2 border-muted">
+                    <div key={i} className="mt-0.5 pl-2 border-l-2 border-muted">
                       <p style={{ fontSize: "12px" }} className="font-medium text-foreground leading-snug">
                         CC: {[cc.sal, cc.first, cc.last].filter(Boolean).join(" ")}
                         {cc.spec ? ` — ${cc.spec}` : ""}
@@ -833,7 +826,7 @@ export function ControlPanel() {
                   ))}
               </>
             )}
-            {openRecipient && <div className="flex flex-col gap-2 mt-2">
+            {openRecipient && <div className="flex flex-col gap-1.5 mt-1">
               <div>
                 <Label className="text-xs text-muted-foreground">Select Recipient</Label>
                 <Select onValueChange={selectRecipient}>
@@ -990,7 +983,7 @@ export function ControlPanel() {
                       </div>
                     </div>
                     {isOpen && (
-                      <div className="flex flex-col gap-2 mt-2">
+                      <div className="flex flex-col gap-1.5 mt-1">
                         <div>
                           <Label className="text-xs text-muted-foreground">Salutation</Label>
                           <Select
@@ -1088,7 +1081,7 @@ export function ControlPanel() {
 
           {/* Patient Information */}
           <section>
-            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenPatient(o => !o)}>
+            <button className="w-full flex items-center justify-between py-0.5" onClick={() => setOpenPatient(o => !o)}>
               <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Patient Information</Label>
               <div className="flex items-center gap-1">
                 <Button variant={isDictatingPatient ? "default" : "ghost"} size="sm"
@@ -1107,7 +1100,7 @@ export function ControlPanel() {
             </button>
 
             {!openPatient && data.patientName && data.patientDOB && data.patientPhone && (
-              <button className="w-full text-left mt-1" onClick={() => setOpenPatient(true)}>
+              <button className="w-full text-left mt-0.5" onClick={() => setOpenPatient(true)}>
                 <p className="text-sm font-medium text-foreground leading-snug">{data.patientName}</p>
                 <p className="text-xs text-muted-foreground mt-0.5">DOB: {data.patientDOB} — Ph: {data.patientPhone}</p>
               </button>
@@ -1115,7 +1108,7 @@ export function ControlPanel() {
 
 
 
-            {openPatient && <div className="flex flex-col gap-2 mt-2">
+            {openPatient && <div className="flex flex-col gap-1.5 mt-1">
               <div>
                 <Label htmlFor="patientName" className="text-xs text-muted-foreground">Name</Label>
                 <Input
@@ -1247,12 +1240,12 @@ export function ControlPanel() {
 
           {/* Styles */}
           <section>
-            <button className="w-full flex items-center justify-between py-1" onClick={() => setOpenStyles(o => !o)}>
+            <button className="w-full flex items-center justify-between py-0.5" onClick={() => setOpenStyles(o => !o)}>
               <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Styles</Label>
               {openStyles ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
             </button>
             {openStyles && (
-              <div className="flex flex-col gap-2 mt-2">
+              <div className="flex flex-col gap-1.5 mt-1">
                 <div>
                   <Label className="text-xs text-muted-foreground">Header &amp; Footer Colour</Label>
                   <Select value={data.colorScheme} onValueChange={(v) => updateField("colorScheme", v)}>
@@ -1299,91 +1292,6 @@ export function ControlPanel() {
         onOpenChange={(open) => { if (!open) setCCSearchSlot(null) }}
         onSelect={(result) => { if (ccSearchSlot) handleCCSelect(ccSearchSlot, result) }}
       />
-
-{/* Global Dictation Popup */}
-{showDictationPopup && (
-  <GlobalDictationPopup
-    onClose={() => setShowDictationPopup(false)}
-    onSave={(fields: ParsedFields, _rawText: string) => {
-     console.log("Parsed fields from backend:", JSON.stringify(fields, null, 2))
-      // ── Recipient ──
-      setRecipientSearchInitial({
-  firstName:  fields.recipientFirstName || "",
-  lastName:   fields.recipientLastName  || "",
-  speciality: fields.recipientSpecialty || "",
-  suburb:     fields.recipientSuburb    || "",
-})
-console.log("Recipient search initial:", {
-  firstName:  fields.recipientFirstName,
-  lastName:   fields.recipientLastName,
-  speciality: fields.recipientSpecialty,
-  suburb:     fields.recipientSuburb,
-})
-
-      // ── Patient ──
-      if (fields.patientName)  updateField("patientName",  fields.patientName)
-      if (fields.patientDOB)   updateField("patientDOB",   fields.patientDOB)
-      if (fields.patientPhone) updateField("patientPhone", fields.patientPhone)
-      // ── Body ──
-      if (fields.body) updateField("body", (data.body ? data.body + "\n\n" : "") + fields.body)
-      // ── Sender → email-based lookup, fall back to Claude extraction ──
-    console.log("Calling sender-lookup...")
-fetch(`${API_URL}/api/ai/sender-lookup?email=${encodeURIComponent(data.senderEmail || "")}`, { credentials: "include" })
-  .then(res => res.json())
-  .then(result => {
-    console.log("Sender lookup result:", JSON.stringify(result, null, 2))
-    const p = result.practitioner
-    setSenderSearchInitial({
-      firstName:    p?.first_name || data.senderFirstName,
-      lastName:     p?.last_name  || data.senderLastName,
-      speciality:   p?.speciality || data.senderSpeciality,
-      suburb:       undefined,
-    })
-    setSenderSearchOpen(true)
-  })
-  .catch(() => {
-    setSenderSearchInitial({
-      firstName:    data.senderFirstName,
-      lastName:     data.senderLastName,
-      speciality:   data.senderSpeciality,
-      suburb:       undefined,
-    })
-   setSenderSearchOpen(true)   // 👈 add this
-  })
-    }}
-  />
-)}
-
-{/* Sender Match Dialog */}
-<SenderSearchDialog
-  open={senderSearchOpen}
-  onOpenChange={setSenderSearchOpen}
-  initial={senderSearchInitial}
-  onSelect={(result) => {
-    updateField("senderSalutation",    result.salutation    || "Dr")
-    updateField("senderFirstName",     result.first_name    || "")
-    updateField("senderLastName",      result.last_name     || "")
-    updateField("senderSpeciality",    result.speciality    || "")
-    updateField("senderClinicName",    result.practice_name || "")
-    updateField("senderAddressLine1",
-      [result.street_no, result.street_name, result.street_type].filter(Boolean).join(" "))
-    updateField("senderAddressLine2",
-      [result.suburb, result.post_code].filter(Boolean).join(" "))
-    updateField("senderPhone", result.practitioner_phone_no || "")
-    updateField("senderEmail", result.practitioner_email    || "")
-    updateField("senderAhpraNumber", result.ahpra_no        || "")
-
-
-
-    setTimeout(() => setRecipientSearchOpen(true), 150)
-  }}
-  />{/* Recipient Match Dialog — triggered by dictation */}
-  <RecipientSearchDialog
-    open={recipientSearchOpen}
-    onOpenChange={setRecipientSearchOpen}
-    onSelect={handleRecipientSelect}
-    initialValues={recipientSearchInitial}
-  />
 
     </div>
   )

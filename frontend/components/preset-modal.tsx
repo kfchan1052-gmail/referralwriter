@@ -8,9 +8,22 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Separator } from "@/components/ui/separator"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { fetchWithAuth } from "@/lib/api"
 import { type LocationPreset } from "@/lib/presets"
 import { API_URL } from "@/lib/config"
+import { COLOR_SCHEMES, type ColorSchemeKey } from "@/lib/color-schemes"
+
+const SCHEME_LABELS: Record<ColorSchemeKey, string> = {
+  green:   "Forest Green",
+  blue:    "Sky Blue",
+  grey:    "Slate Grey",
+  pink:    "Soft Pink",
+  orange:  "Warm Orange",
+  cyan:    "Ocean Cyan",
+  magenta: "Berry Magenta",
+  purple:  "Lavender Purple",
+}
 
 interface PresetModalProps {
   open: boolean
@@ -24,7 +37,6 @@ export function PresetModal({ open, onClose, onSuccess, preset }: PresetModalPro
   const isEdit = !!preset
 
   // ── Form state ──────────────────────────────────────────────────────────────
-  const [presetName, setPresetName]       = useState("")
   const [practiceName, setPracticeName]   = useState("")
   const [addressLine1, setAddressLine1]   = useState("")
   const [addressLine2, setAddressLine2]   = useState("")
@@ -34,6 +46,8 @@ export function PresetModal({ open, onClose, onSuccess, preset }: PresetModalPro
   const [phone, setPhone]                 = useState("")
   const [fax, setFax]                     = useState("")
   const [email, setEmail]                 = useState("")
+  const [website, setWebsite]             = useState("")
+  const [colourScheme, setColourScheme]   = useState<ColorSchemeKey>("grey")
   const [isDefault, setIsDefault]         = useState(false)
   const [isSearchable, setIsSearchable]   = useState(false)
 
@@ -44,7 +58,6 @@ export function PresetModal({ open, onClose, onSuccess, preset }: PresetModalPro
   // ── Populate when editing ───────────────────────────────────────────────────
   useEffect(() => {
     if (preset) {
-      setPresetName(preset.preset_name   || "")
       setPracticeName(preset.practice_name || "")
       setAddressLine1(preset.address_line1 || "")
       setAddressLine2(preset.address_line2 || "")
@@ -54,24 +67,25 @@ export function PresetModal({ open, onClose, onSuccess, preset }: PresetModalPro
       setPhone(preset.phone_no           || preset.practitioner_phone_no || "")
       setFax(preset.fax                  || "")
       setEmail(preset.practice_email     || preset.practitioner_email   || "")
+      setWebsite(preset.website          || "")
+      setColourScheme((preset.colour_scheme as ColorSchemeKey) || "grey")
       setIsDefault(preset.is_default)
       setIsSearchable(preset.is_searchable)
     } else {
-      setPresetName(""); setPracticeName(""); setAddressLine1(""); setAddressLine2("")
-      setSuburb(""); setState(""); setPostCode(""); setPhone(""); setFax(""); setEmail("")
+      setPracticeName(""); setAddressLine1(""); setAddressLine2("")
+      setSuburb(""); setState(""); setPostCode(""); setPhone(""); setFax("")
+      setEmail(""); setWebsite(""); setColourScheme("grey")
       setIsDefault(false); setIsSearchable(false)
     }
     setError("")
   }, [preset, open])
 
   async function handleSave() {
-    if (!presetName.trim()) { setError("Preset name is required."); return }
     if (!practiceName.trim()) { setError("Practice name is required."); return }
 
     setSaving(true); setError("")
     try {
       const body = {
-        preset_name: presetName.trim(),
         practice_name: practiceName.trim(),
         address_line1: addressLine1 || null,
         address_line2: addressLine2 || null,
@@ -81,6 +95,8 @@ export function PresetModal({ open, onClose, onSuccess, preset }: PresetModalPro
         phone_no: phone || null,
         fax: fax || null,
         practice_email: email || null,
+        website: website || null,
+        colour_scheme: colourScheme,
         is_default: isDefault,
         is_searchable: isSearchable,
       }
@@ -120,17 +136,6 @@ export function PresetModal({ open, onClose, onSuccess, preset }: PresetModalPro
         </DialogHeader>
 
         <div className="flex flex-col gap-3 py-2">
-          {/* Preset name */}
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="pm-preset-name" className="text-xs">
-              Preset Name <span className="text-red-400">*</span>
-            </Label>
-            <Input id="pm-preset-name" value={presetName} onChange={e => setPresetName(e.target.value)}
-              placeholder='e.g. "Main Clinic"' />
-          </div>
-
-          <Separator />
-
           {/* Practice details */}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="pm-practice-name" className="text-xs">
@@ -181,6 +186,34 @@ export function PresetModal({ open, onClose, onSuccess, preset }: PresetModalPro
             <Label htmlFor="pm-email" className="text-xs">Email</Label>
             <Input id="pm-email" type="email" value={email} onChange={e => setEmail(e.target.value)}
               placeholder="practice@email.com" />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="pm-website" className="text-xs">Website</Label>
+            <Input id="pm-website" value={website} onChange={e => setWebsite(e.target.value)}
+              placeholder="https://www.yourclinic.com.au" />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs">Header / Footer Colour Scheme</Label>
+            <Select value={colourScheme} onValueChange={v => setColourScheme(v as ColorSchemeKey)}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.entries(COLOR_SCHEMES) as [ColorSchemeKey, typeof COLOR_SCHEMES[ColorSchemeKey]][]).map(([key, scheme]) => (
+                  <SelectItem key={key} value={key}>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="inline-block w-3 h-3 rounded-sm flex-shrink-0"
+                        style={{ backgroundColor: scheme.background, border: `1px solid ${scheme.accent}` }}
+                      />
+                      <span>{SCHEME_LABELS[key]}</span>
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <Separator />

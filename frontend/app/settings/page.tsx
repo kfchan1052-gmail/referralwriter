@@ -135,10 +135,6 @@ function ProfileTab() {
   const [speciality, setSpeciality]     = useState("")
   const [ahpraNumber, setAhpraNumber]   = useState("")
   const [providerNumber, setProviderNumber] = useState("")
-  const [clinicName, setClinicName]     = useState("")
-  const [addressLine1, setAddressLine1] = useState("")
-  const [addressLine2, setAddressLine2] = useState("")
-
   const [signatureUrl, setSignatureUrl]         = useState("")
   const [signatureDataUrl, setSignatureDataUrl] = useState("")
   const [signatureMode, setSignatureMode]       = useState<"image" | "draw">("image")
@@ -175,9 +171,6 @@ function ProfileTab() {
           setSpeciality(u.speciality        || "")
           setAhpraNumber(u.ahpra_number     || "")
           setProviderNumber(u.provider_number || "")
-          setClinicName(u.clinic_name       || "")
-          setAddressLine1(u.address_line1   || "")
-          setAddressLine2(u.address_line2   || "")
           if (u.signature_image) {
             setSignatureUrl(u.signature_image)
             setSignatureDataUrl(u.signature_image)
@@ -234,7 +227,6 @@ function ProfileTab() {
           salutation, first_name: firstName, last_name: lastName, phone,
           post_nominals: postNominals, speciality,
           ahpra_number: ahpraNumber, provider_number: providerNumber,
-          clinic_name: clinicName, address_line1: addressLine1, address_line2: addressLine2,
         }),
       })
       const result = await res.json()
@@ -380,24 +372,6 @@ function ProfileTab() {
               {sigSaveStatus === "error" && <span className="text-xs text-red-500">{sigSaveError}</span>}
             </>
           )}
-        </div>
-      </CollapsibleSection>
-
-      {/* ── Practice Details — collapsible ────────────────────────────────── */}
-      <CollapsibleSection title="Practice Details">
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="clinicName" className="text-xs">Clinic / Practice Name</Label>
-            <Input id="clinicName" value={clinicName} onChange={e => setClinicName(e.target.value)} placeholder="Clinic or practice name" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="addressLine1" className="text-xs">Address Line 1</Label>
-            <Input id="addressLine1" value={addressLine1} onChange={e => setAddressLine1(e.target.value)} placeholder="Street address" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="addressLine2" className="text-xs">Address Line 2</Label>
-            <Input id="addressLine2" value={addressLine2} onChange={e => setAddressLine2(e.target.value)} placeholder="Suburb, state, postcode" />
-          </div>
         </div>
       </CollapsibleSection>
 
@@ -1002,7 +976,7 @@ function SettingsContent() {
             <TabsTrigger value="user-settings" className="flex items-center gap-1.5">
               <User className="h-3.5 w-3.5" />
               Account
-            </TabsTrigger>
+git status            </TabsTrigger>
             <TabsTrigger value="presets" className="flex items-center gap-1.5">
               <MapPin className="h-3.5 w-3.5" />
               Information Presets

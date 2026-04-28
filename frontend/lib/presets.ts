@@ -25,6 +25,7 @@ export interface LocationPreset {
   address_line1: string | null
   address_line2: string | null
   website: string | null
+  colour_scheme: string | null
 }
 
 // ── Human-readable address from a preset ─────────────────────────────────────
