@@ -95,7 +95,6 @@ export function ControlPanel() {
   const [openDate, setOpenDate]                       = useState(false)
   const [openRecipient, setOpenRecipient]             = useState(false)
   const [openPatient, setOpenPatient]                 = useState(false)
-  const [openStyles, setOpenStyles]                   = useState(false)
   const [savedSignatureDataUrl, setSavedSignatureDataUrl] = useState<string>("")
   const [isPolishingBody, setIsPolishingBody] = useState(false)
 
@@ -1234,50 +1233,6 @@ export function ControlPanel() {
                 )}
               </div>
             </div>
-          </section>
-
-          <Separator />
-
-          {/* Styles */}
-          <section>
-            <button className="w-full flex items-center justify-between py-0.5" onClick={() => setOpenStyles(o => !o)}>
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Styles</Label>
-              {openStyles ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
-            </button>
-            {openStyles && (
-              <div className="flex flex-col gap-1.5 mt-1">
-                <div>
-                  <Label className="text-xs text-muted-foreground">Header &amp; Footer Colour</Label>
-                  <Select value={data.colorScheme} onValueChange={(v) => updateField("colorScheme", v)}>
-                    <SelectTrigger className="mt-1">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(Object.entries(COLOR_SCHEMES) as [ColorSchemeKey, typeof COLOR_SCHEMES[ColorSchemeKey]][]).map(([key, scheme]) => (
-                        <SelectItem key={key} value={key}>
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="inline-block w-3 h-3 rounded-sm border border-border flex-shrink-0"
-                              style={{ backgroundColor: scheme.background, borderColor: scheme.accent }}
-                            />
-                            <span>{{
-                              green: "Forest Green",
-                              blue: "Sky Blue",
-                              grey: "Slate Grey",
-                              pink: "Soft Pink",
-                              orange: "Warm Orange",
-                              cyan: "Ocean Cyan",
-                              magenta: "Berry Magenta",
-                              purple: "Lavender Purple",
-                            }[key]}</span>
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            )}
           </section>
 
         </div>

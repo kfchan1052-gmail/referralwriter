@@ -14,7 +14,6 @@ import { AdminPanel } from "@/components/admin-panel"
 import { type User } from "@/lib/types"
 import { Button } from "@/components/ui/button"
 import { LogOut, Users, Loader2, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Settings } from "lucide-react"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { ScreenshotFile } from "@/components/screenshot-panel"
 import { API_URL } from "@/lib/config"
 
@@ -123,27 +122,9 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
               </p>
               <p className="text-[11px] text-muted-foreground">{user.account_no} · {user.role}</p>
             </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="h-7 w-7 p-0" title="Settings">
-                  <Settings className="h-3.5 w-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44">
-                <DropdownMenuItem onClick={() => router.push("/settings?tab=profile")}>
-                  Profile
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => router.push("/settings?tab=user-settings")}>
-                  Account
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => router.push("/settings?tab=information-presets")}>
-                  Information Presets
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => router.push("/settings?tab=subscription")}>
-                  Subscription
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Button variant="ghost" size="sm" className="h-7 w-7 p-0" title="Settings" onClick={() => router.push("/settings")}>
+              <Settings className="h-3.5 w-3.5" />
+            </Button>
           </div>
           {user.role === "Admin" && (
             <Button variant="ghost" size="sm" onClick={() => setShowAdmin(true)} className="h-7 px-2">

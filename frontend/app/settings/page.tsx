@@ -26,7 +26,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { ArrowLeft, User, CreditCard, ChevronDown, ChevronUp, Eye, EyeOff, MapPin, Star, Pencil, Trash2, Plus } from "lucide-react"
+import { ArrowLeft, User, CreditCard, ChevronDown, ChevronUp, Eye, EyeOff, MapPin, Pencil, Trash2, Info } from "lucide-react"
 import { API_URL } from "@/lib/config"
 import { PresetModal } from "@/components/preset-modal"
 import { type LocationPreset, fetchPresets, presetAddress, presetLabel } from "@/lib/presets"
@@ -563,7 +563,7 @@ function UserSettingsTab() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
 
       {/* ── Change Password ────────────────────────────────────────────────── */}
       <div className="rounded-lg border border-border bg-card p-6 flex flex-col gap-4">
@@ -803,68 +803,117 @@ function PresetsTab() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* Header row */}
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          {presets.length === 0
-            ? "No practice locations saved yet."
-            : `${presets.length} location${presets.length !== 1 ? "s" : ""}`}
-        </p>
-        <Button size="sm" onClick={() => { setEditingPreset(null); setModalOpen(true) }}>
-          <Plus className="mr-1.5 h-3.5 w-3.5" />
-          Add New Location
+    <div className="flex flex-col gap-6">
+      {/* Section heading */}
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h3 className="text-base font-semibold text-foreground">Your Practice Locations</h3>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Manage your clinic locations and details. These appear as sender presets.
+          </p>
+        </div>
+        <Button size="sm" className="flex-shrink-0" onClick={() => { setEditingPreset(null); setModalOpen(true) }}>
+          + Add Location
         </Button>
       </div>
 
+      {/* Empty state */}
+      {presets.length === 0 && (
+        <div className="rounded-lg border border-dashed border-border p-10 text-center">
+          <p className="text-sm text-muted-foreground">No practice locations saved yet.</p>
+        </div>
+      )}
+
       {/* Presets list */}
       {presets.length > 0 && (
-        <div className="flex flex-col gap-2">
-          {presets.map(p => (
-            <div key={p.practice_id} className={`rounded-lg border bg-card p-4 flex flex-col gap-2 ${p.is_default ? "border-primary/40 bg-primary/5" : "border-border"}`}>
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex flex-col gap-0.5 min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    {p.is_default && <Star className="h-3 w-3 text-primary fill-primary flex-shrink-0" />}
-                    <span className="text-sm font-semibold text-foreground truncate">{presetLabel(p)}</span>
-                  </div>
-                  {presetAddress(p) && (
-                    <span className="text-xs text-muted-foreground">{presetAddress(p)}</span>
-                  )}
-                  {(p.phone_no || p.practitioner_phone_no) && (
-                    <span className="text-xs text-muted-foreground">
-                      {p.phone_no || p.practitioner_phone_no}
-                    </span>
-                  )}
-                </div>
-                {/* Action buttons */}
-                <div className="flex items-center gap-1 flex-shrink-0">
-                  {!p.is_default && (
-                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => handleSetDefault(p)}>
-                      Set Default
-                    </Button>
-                  )}
-                  <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => { setEditingPreset(p); setModalOpen(true) }}>
-                    <Pencil className="h-3 w-3" />
-                  </Button>
-                  <Button size="sm" variant="ghost" className="h-7 px-2 text-red-500 hover:text-red-600" onClick={() => setDeleteTarget(p)}>
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
-                </div>
-              </div>
+        <div className="flex flex-col gap-1.5">
+          {presets.map(p => {
+            const address1 = p.address_line1 || [p.unit_level, p.street_no, p.street_name, p.street_type].filter(Boolean).join(" ")
+            const address2 = p.address_line2 || ""
+            const suburbLine = [p.suburb, p.state, p.post_code].filter(Boolean).join(" ")
+            const phone = p.phone_no || p.practitioner_phone_no
+            const email = p.practice_email || p.practitioner_email
 
-              {/* Searchable toggle */}
-              <div className="flex items-center justify-between pt-1 border-t border-border">
-                <span className="text-xs text-muted-foreground">
-                  {p.is_searchable ? "Visible in recipient search" : "Hidden from recipient search"}
-                </span>
-                <Switch
-                  checked={p.is_searchable}
-                  onCheckedChange={() => handleToggleSearchable(p)}
-                />
+            return (
+              <div
+                key={p.practice_id}
+                className={`rounded-lg border bg-white p-5 flex flex-col gap-3 ${
+                  p.is_default ? "border-teal-200 bg-teal-50/40" : "border-border"
+                }`}
+              >
+                {/* Card header: name + action buttons */}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-col gap-1.5 min-w-0">
+                    <span className="text-base font-bold text-foreground leading-tight">
+                      {p.practice_name || `Location ${p.practice_id}`}
+                    </span>
+                    {p.is_default && (
+                      <span className="inline-flex items-center text-xs font-medium text-teal-700 bg-teal-100 rounded-full px-2 py-0.5 w-fit">
+                        Default
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    {!p.is_default && (
+                      <Button
+                        size="sm" variant="ghost"
+                        className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                        onClick={() => handleSetDefault(p)}
+                      >
+                        Set Default
+                      </Button>
+                    )}
+                    <Button
+                      size="sm" variant="ghost" className="h-7 w-7 p-0"
+                      onClick={() => { setEditingPreset(p); setModalOpen(true) }}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      size="sm" variant="ghost"
+                      className="h-7 w-7 p-0 text-red-400 hover:text-red-600 hover:bg-red-50"
+                      onClick={() => setDeleteTarget(p)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Address lines */}
+                {(address1 || address2 || suburbLine) && (
+                  <div className="flex flex-col gap-0.5 text-sm text-muted-foreground">
+                    {address1 && <span>{address1}</span>}
+                    {address2 && <span>{address2}</span>}
+                    {suburbLine && <span>{suburbLine}</span>}
+                  </div>
+                )}
+
+                {/* Phone | Email */}
+                {(phone || email) && (
+                  <p className="text-sm text-muted-foreground">
+                    {[phone, email].filter(Boolean).join(" | ")}
+                  </p>
+                )}
+
+                {/* Website */}
+                {p.website && (
+                  <p className="text-sm text-muted-foreground">{p.website}</p>
+                )}
+
+                {/* Searchable toggle */}
+                <div className="flex items-center justify-between pt-2 border-t border-border">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground">Receive referrals at this location</span>
+                    <Info className="h-3 w-3 text-muted-foreground/50 flex-shrink-0" />
+                  </div>
+                  <Switch
+                    checked={p.is_searchable}
+                    onCheckedChange={() => handleToggleSearchable(p)}
+                  />
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
 
@@ -917,21 +966,102 @@ function PresetsTab() {
   )
 }
 
+// ── Public Page Tab ───────────────────────────────────────────────────────────
+function PublicPageTab() {
+  const [enabled, setEnabled] = useState(false)
+  return (
+    <div className="flex flex-col gap-4">
+      <div>
+        <h3 className="text-base font-semibold text-foreground">Public Profile Page</h3>
+        <p className="text-sm text-muted-foreground mt-0.5">
+          Create a public page to share your professional information with patients and colleagues.
+        </p>
+      </div>
+      <div className="rounded-lg border border-border bg-card p-4 flex items-center justify-between gap-4">
+        <div>
+          <p className="text-sm font-medium text-foreground">Enable Public Page</p>
+          <p className="text-xs text-muted-foreground mt-0.5">Make your professional profile publicly accessible</p>
+        </div>
+        <Switch checked={enabled} onCheckedChange={setEnabled} />
+      </div>
+    </div>
+  )
+}
+
 // ── Subscription Tab ──────────────────────────────────────────────────────────
 function SubscriptionTab() {
+  const freePlanFeatures = [
+    "5 referral letters per month",
+    "Basic templates",
+    "Email support",
+    "1 practice location",
+  ]
+  const premiumFeatures = [
+    "Unlimited referral letters",
+    "All premium templates",
+    "Priority support",
+    "Unlimited practice locations",
+    "AI-powered polish feature",
+    "Custom letterhead designs",
+  ]
+
   return (
-    <div className="rounded-lg border border-border bg-card p-6 flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-sm font-semibold text-foreground">Current Plan</h3>
-          <p className="text-xs text-muted-foreground mt-0.5">Your active subscription</p>
-        </div>
-        <span className="rounded-full bg-primary/10 text-primary text-xs font-semibold px-3 py-1">
-          Pro Plan
-        </span>
+    <div className="flex flex-col gap-6">
+      <div>
+        <h3 className="text-base font-semibold text-foreground">Subscription &amp; Payments</h3>
+        <p className="text-sm text-muted-foreground mt-0.5">Manage your subscription plan and billing.</p>
       </div>
-      <Separator />
-      <p className="text-sm text-muted-foreground">Manage your subscription here.</p>
+
+      {/* Plan cards */}
+      <div className="grid grid-cols-2 gap-4">
+        {/* Free */}
+        <div className="rounded-lg border border-border bg-card p-5 flex flex-col gap-4">
+          <div>
+            <p className="text-sm font-semibold text-foreground">Free</p>
+            <p className="text-2xl font-bold text-foreground mt-1">$0<span className="text-sm font-normal text-muted-foreground">/month</span></p>
+          </div>
+          <ul className="flex flex-col gap-2 flex-1">
+            {freePlanFeatures.map(f => (
+              <li key={f} className="flex items-start gap-2 text-sm text-muted-foreground">
+                <span className="mt-0.5 h-4 w-4 rounded-full bg-muted flex items-center justify-center flex-shrink-0 text-[10px] text-muted-foreground">✓</span>
+                {f}
+              </li>
+            ))}
+          </ul>
+          <Button variant="outline" size="sm" disabled className="w-full text-muted-foreground">
+            Current Plan
+          </Button>
+        </div>
+
+        {/* Premium */}
+        <div className="rounded-lg border-2 border-teal-400 bg-card p-5 flex flex-col gap-4 relative">
+          <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-teal-500 text-white text-xs font-semibold px-3 py-0.5 rounded-full">
+            Recommended
+          </span>
+          <div>
+            <p className="text-sm font-semibold text-foreground">Premium Unlimited</p>
+            <p className="text-2xl font-bold text-foreground mt-1">$29<span className="text-sm font-normal text-muted-foreground">/month</span></p>
+          </div>
+          <ul className="flex flex-col gap-2 flex-1">
+            {premiumFeatures.map(f => (
+              <li key={f} className="flex items-start gap-2 text-sm text-muted-foreground">
+                <span className="mt-0.5 h-4 w-4 rounded-full bg-teal-100 flex items-center justify-center flex-shrink-0 text-[10px] text-teal-700">✓</span>
+                {f}
+              </li>
+            ))}
+          </ul>
+          <Button size="sm" className="w-full bg-teal-500 hover:bg-teal-600 text-white">
+            Upgrade to Premium
+          </Button>
+        </div>
+      </div>
+
+      {/* Billing history */}
+      <div className="rounded-lg border border-border bg-card p-5 flex flex-col gap-3">
+        <h4 className="text-sm font-semibold text-foreground">Billing History</h4>
+        <Separator />
+        <p className="text-sm text-muted-foreground">No billing history available.</p>
+      </div>
     </div>
   )
 }
@@ -948,19 +1078,25 @@ function SettingsContent() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b border-border bg-card px-6 py-3 flex items-center gap-4">
-        <Button variant="ghost" size="sm" onClick={() => router.push("/")} className="h-7 px-2">
-          <ArrowLeft className="mr-1 h-3.5 w-3.5" />
-          <span className="text-xs">Back</span>
-        </Button>
-        <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary">
-            <span className="text-sm font-bold text-primary-foreground">R</span>
-          </div>
-          <div>
-            <h1 className="text-sm font-semibold text-foreground">ReferralWriter AI</h1>
-            <p className="text-xs text-muted-foreground">Settings</p>
-          </div>
+      <header className="border-b border-border bg-card">
+        <div className="max-w-2xl mx-auto px-6 py-3 flex items-center gap-4">
+          <Button variant="ghost" size="sm" onClick={() => router.push("/")} className="h-7 px-2">
+            <ArrowLeft className="mr-1 h-3.5 w-3.5" />
+            <span className="text-xs">Back</span>
+          </Button>
+          <button
+            type="button"
+            onClick={() => router.push("/")}
+            className="flex items-center gap-3 cursor-pointer hover:opacity-75 transition-opacity"
+          >
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary flex-shrink-0">
+              <span className="text-sm font-bold text-primary-foreground">R</span>
+            </div>
+            <div className="text-left">
+              <h1 className="text-sm font-semibold text-foreground">ReferralWriter AI</h1>
+              <p className="text-xs text-muted-foreground">Settings</p>
+            </div>
+          </button>
         </div>
       </header>
 
@@ -968,20 +1104,23 @@ function SettingsContent() {
         <h2 className="text-xl font-semibold text-foreground mb-6">Settings</h2>
 
         <Tabs defaultValue={activeTab}>
-          <TabsList className="mb-6">
-            <TabsTrigger value="profile" className="flex items-center gap-1.5">
+          <TabsList className="mb-6 w-full">
+            <TabsTrigger value="profile" className="flex-1 flex items-center justify-center gap-1.5">
               <User className="h-3.5 w-3.5" />
               Profile
             </TabsTrigger>
-            <TabsTrigger value="user-settings" className="flex items-center gap-1.5">
+            <TabsTrigger value="user-settings" className="flex-1 flex items-center justify-center gap-1.5">
               <User className="h-3.5 w-3.5" />
               Account
-git status            </TabsTrigger>
-            <TabsTrigger value="presets" className="flex items-center gap-1.5">
-              <MapPin className="h-3.5 w-3.5" />
-              Information Presets
             </TabsTrigger>
-            <TabsTrigger value="subscription" className="flex items-center gap-1.5">
+            <TabsTrigger value="presets" className="flex-1 flex items-center justify-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5" />
+              Practice Locations
+            </TabsTrigger>
+            <TabsTrigger value="public-page" className="flex-1 flex items-center justify-center gap-1.5">
+              Public Page
+            </TabsTrigger>
+            <TabsTrigger value="subscription" className="flex-1 flex items-center justify-center gap-1.5">
               <CreditCard className="h-3.5 w-3.5" />
               Subscription
             </TabsTrigger>
@@ -997,6 +1136,10 @@ git status            </TabsTrigger>
 
           <TabsContent value="presets">
             <PresetsTab />
+          </TabsContent>
+
+          <TabsContent value="public-page">
+            <PublicPageTab />
           </TabsContent>
 
           <TabsContent value="subscription">

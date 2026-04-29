@@ -81,11 +81,13 @@ export const EmailLetterPanel = forwardRef<EmailLetterPanelRef, { screenshotAtta
       const screenshotAttachmentData = screenshotAttachments
         .filter(f => f.dataUrl)
         .map(f => ({ filename: f.name, content: f.dataUrl!.split(",")[1], encoding: "base64", contentType: f.mimeType || "image/png" }))
+      const replyToName = [data.senderSalutation, data.senderFirstName, data.senderLastName].filter(Boolean).join(" ")
+      const replyTo = from ? (replyToName ? `${replyToName} <${from}>` : from) : undefined
       const response = await fetch(`${API_URL}/api/email/send`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          to, from, cc: cc || undefined, subject,
+          to, from, cc: cc || undefined, subject, reply_to: replyTo,
           html: [
             `<p>Dear ${data.recipientSalutation} ${data.recipientLastName},</p>`,
             `<p>Please find enclosed the referral letter for your patient <strong>${data.patientName}</strong>.</p>`,

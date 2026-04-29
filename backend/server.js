@@ -1557,7 +1557,7 @@ const transporter = nodemailer.createTransport({
 
 emailRouter.post("/send", async (req, res) => {
   try {
-    const { to, cc, subject, html, screenshotAttachments } = req.body;
+    const { to, cc, subject, html, screenshotAttachments, reply_to } = req.body;
     if (!to) return res.status(400).json({ success: false, error: "Recipient email (to) is required" });
 
     const attachments = (screenshotAttachments || []).map(a => ({
@@ -1569,6 +1569,7 @@ emailRouter.post("/send", async (req, res) => {
 
     await transporter.sendMail({
       from: process.env.EMAIL_FROM,
+      replyTo: reply_to || undefined,
       to,
       cc: cc || undefined,
       subject: subject || "Referral Letter",

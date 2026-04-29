@@ -391,6 +391,23 @@ created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 - `NODE_ENV=production` should be set on Railway; no longer affects cookie config (sessions removed) but may affect other behaviour
 - Railway may pause free-tier projects when usage limits are exceeded — check billing dashboard
 
+## Recent Changes (as of 29/4/2026)
+
+- **Styles section removed from control panel**: The "Styles" collapsible section (Header & Footer Colour dropdown) has been removed from the bottom of the control panel. Colour scheme is now set exclusively via the preset (applied automatically when a location preset is selected).
+- **Settings header repositioned**: The Back arrow and R logo in the Settings page header are now wrapped in a `max-w-2xl mx-auto` container, aligning them with the left edge of the centred content area instead of the page edge.
+- **Settings tab labels corrected**: "Account git status" cleaned up to "Account"; "Information Presets" renamed to "Practice Locations".
+- **Practice Locations tab redesigned**: New card style with section heading "Your Practice Locations" and subtitle. Each card shows: bold practice name, teal "Default" pill badge, address lines split across rows (line1 / line2 / suburb-state-postcode), phone | email on one line, website on its own line. Toggle relabelled "Receive referrals at this location" with an Info icon. Edit/delete are icon-only buttons; "Set Default" is a text button shown only on non-default cards. Default card has a teal-tinted background. Button renamed to "+ Add Location".
+- **Location card spacing reduced**: Gap between location cards in Practice Locations tab reduced from `gap-3` to `gap-1.5`.
+- **Public Page tab added to Settings**: New "Public Page" tab added between Practice Locations and Subscription tabs. Contains "Public Profile Page" heading, subtitle, and a single "Enable Public Page" toggle card (local state only, no backend yet).
+- **Tabs stretched to full width**: Settings `TabsList` given `w-full` and each `TabsTrigger` given `flex-1` so all five tabs divide the container equally.
+- **Subscription tab redesigned**: New layout with "Subscription & Payments" heading. Two side-by-side plan cards — Free ($0/month, disabled "Current Plan" button) and Premium Unlimited ($29/month, teal border, "Recommended" badge, teal "Upgrade to Premium" button). Billing History section below with placeholder text.
+- **Settings R logo and header text made clickable**: The R logo and "ReferralWriter AI / Settings" text group in the Settings header now navigate to `"/"` on click, with `hover:opacity-75` transition. Previously only the Back arrow navigated home.
+- **Cog icon navigates directly to /settings**: Clicking the cog (Settings) icon in the main app header now navigates directly to `/settings` without an intermediate dropdown menu. `DropdownMenu` and related imports removed from `app/page.tsx`.
+- **Account tab card spacing reduced**: Gap between cards in the Account tab reduced from `gap-4` to `gap-2`.
+- **Email Reply-To fixed**: `/api/email/send` backend route now accepts a `reply_to` field and sets it as the `Reply-To` header in nodemailer. Frontend passes the doctor's formatted name + email as `reply_to`. Emails still send from `referralwriter1@gmail.com` (required by Gmail SMTP) but recipients' Reply clicks go to the doctor's address.
+
+---
+
 ## Recent Changes (as of 28/4/2026)
 
 - **Email panel redesigned**: `email-letter-panel.tsx` redesigned to Gmail-compose style — vertical row layout (From / To / Cc / Subject / Attachments), bare `<input>` elements with `divide-y` borders, read-only From field showing `senderName <email>`. Removed duplicate "Email Letter" heading. Toggle button in `app/page.tsx` renamed to "✉ Email Panel".
