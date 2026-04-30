@@ -967,12 +967,42 @@ function PresetsTab() {
 }
 
 // ── Public Page Tab ───────────────────────────────────────────────────────────
+type LocFieldKey = "clinicName" | "address" | "suburbState" | "phone" | "email" | "website" | "providerNumber"
+type LocToggle = { master: boolean; fields: Record<LocFieldKey, boolean> }
+
+const DEFAULT_LOC_FIELDS: Record<LocFieldKey, boolean> = {
+  clinicName: true, address: true, suburbState: true,
+  phone: true, email: true, website: true, providerNumber: true,
+}
+
 function PublicPageTab() {
   const [enabled, setEnabled] = useState(false)
-  const [firstName, setFirstName] = useState("")
-  const [lastName, setLastName]   = useState("")
-  const [accountNo, setAccountNo] = useState("")
-  const [bio, setBio]             = useState("")
+  const [firstName, setFirstName]       = useState("")
+  const [lastName, setLastName]         = useState("")
+  const [accountNo, setAccountNo]       = useState("")
+  const [salutation, setSalutation]     = useState("")
+  const [postNominals, setPostNominals] = useState("")
+  const [speciality, setSpeciality]     = useState("")
+  const [ahpraNumber, setAhpraNumber]   = useState("")
+  const [providerNumber, setProviderNumber] = useState("")
+  const [bio, setBio]                   = useState("")
+
+  const [showPostNominals, setShowPostNominals] = useState(true)
+  const [showSpeciality, setShowSpeciality]     = useState(true)
+  const [showAhpra, setShowAhpra]               = useState(false)
+
+  const [locations, setLocations]     = useState<LocationPreset[]>([])
+  const [locToggles, setLocToggles]   = useState<Record<number, LocToggle>>({})
+
+  function setLocMaster(id: number, v: boolean) {
+    setLocToggles(prev => ({ ...prev, [id]: { ...prev[id], master: v } }))
+  }
+  function setLocField(id: number, field: LocFieldKey, v: boolean) {
+    setLocToggles(prev => ({
+      ...prev,
+      [id]: { ...prev[id], fields: { ...prev[id].fields, [field]: v } },
+    }))
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -982,15 +1012,31 @@ function PublicPageTab() {
         const firebaseUser = firebaseAuth.currentUser
         if (!firebaseUser || cancelled) return
         const token = await firebaseUser.getIdToken()
-        const res = await fetch(`${API_URL}/api/firebase-auth/me`, {
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        })
-        const data = await res.json()
+        const [profileRes, presets] = await Promise.all([
+          fetch(`${API_URL}/api/firebase-auth/me`, {
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          }),
+          fetchPresets(),
+        ])
+        const data = await profileRes.json()
         if (data.success && !cancelled) {
           const u = data.user
-          setFirstName(u.first_name  || "")
-          setLastName(u.last_name    || "")
-          setAccountNo(u.account_no  || "")
+          setFirstName(u.first_name       || "")
+          setLastName(u.last_name         || "")
+          setAccountNo(u.account_no       || "")
+          setSalutation(u.salutation      || "")
+          setPostNominals(u.post_nominals || "")
+          setSpeciality(u.speciality      || "")
+          setAhpraNumber(u.ahpra_number   || "")
+          setProviderNumber(u.provider_number || "")
+        }
+        if (!cancelled) {
+          setLocations(presets)
+          const init: Record<number, LocToggle> = {}
+          presets.forEach(p => {
+            init[p.practice_id] = { master: true, fields: { ...DEFAULT_LOC_FIELDS } }
+          })
+          setLocToggles(init)
         }
       } catch { /* ignore */ }
     }
@@ -1073,6 +1119,109 @@ function PublicPageTab() {
               placeholder="Write a brief introduction about yourself, your experience, and areas of expertise..."
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring resize-none"
             />
+          </div>
+
+          {/* Profile Information */}
+          <div className="rounded-lg border border-border bg-card p-4 flex flex-col gap-3">
+            <div>
+              <p className="text-sm font-medium text-foreground">Profile Information</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Choose what information is visible on your public page</p>
+            </div>
+            <Separator />
+
+            {/* Always-visible rows */}
+            {[
+              { label: "Salutation", value: salutation },
+              { label: "First Name", value: firstName },
+              { label: "Last Name",  value: lastName  },
+            ].map(({ label, value }) => (
+              <div key={label} className="flex items-center gap-3 py-1">
+                <span className="w-32 flex-shrink-0 text-xs text-muted-foreground">{label}</span>
+                <span className={`flex-1 text-sm ${value ? "text-foreground" : "text-muted-foreground italic"}`}>
+                  {value || "Not set"}
+                </span>
+              </div>
+            ))}
+
+            <Separator />
+
+            {/* Toggleable rows */}
+            {[
+              { label: "Post-Nominals", value: postNominals, checked: showPostNominals, onToggle: setShowPostNominals },
+              { label: "Speciality",    value: speciality,   checked: showSpeciality,   onToggle: setShowSpeciality   },
+              { label: "AHPRA Number",  value: ahpraNumber,  checked: showAhpra,        onToggle: setShowAhpra        },
+            ].map(({ label, value, checked, onToggle }) => (
+              <div key={label} className="flex items-center gap-3 py-1">
+                <span className="w-32 flex-shrink-0 text-xs text-muted-foreground">{label}</span>
+                <span className={`flex-1 text-sm ${value ? "text-foreground" : "text-muted-foreground italic"}`}>
+                  {value || "Not set"}
+                </span>
+                <Switch checked={checked} onCheckedChange={onToggle} />
+              </div>
+            ))}
+          </div>
+
+          {/* Practice Locations */}
+          <div className="rounded-lg border border-border bg-card p-4 flex flex-col gap-3">
+            <div>
+              <p className="text-sm font-medium text-foreground">Practice Locations</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Choose which locations and details are visible on your public page</p>
+            </div>
+            <Separator />
+
+            {locations.length === 0 ? (
+              <p className="text-sm text-muted-foreground italic">No practice locations added yet</p>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {locations.map(p => {
+                  const toggle = locToggles[p.practice_id]
+                  if (!toggle) return null
+                  const phone       = p.phone_no || p.practitioner_phone_no || ""
+                  const email       = p.practice_email || p.practitioner_email || ""
+                  const address1    = p.address_line1 || [p.unit_level, p.street_no, p.street_name, p.street_type].filter(Boolean).join(" ") || ""
+                  const suburbState = [p.suburb, p.state].filter(Boolean).join(" ")
+                  const subFields: { key: LocFieldKey; label: string; value: string }[] = [
+                    { key: "clinicName",      label: "Clinic Name",      value: p.practice_name || "" },
+                    { key: "address",         label: "Address",          value: address1 },
+                    { key: "suburbState",     label: "Suburb / State",   value: suburbState },
+                    { key: "phone",           label: "Phone",            value: phone },
+                    { key: "email",           label: "Email",            value: email },
+                    { key: "website",         label: "Website",          value: p.website || "" },
+                    { key: "providerNumber",  label: "Provider Number",  value: providerNumber },
+                  ]
+                  return (
+                    <div key={p.practice_id} className="rounded-lg border border-border bg-background p-3 flex flex-col gap-2">
+                      {/* Master toggle row */}
+                      <div className="flex items-center gap-3">
+                        <span className="flex-1 text-sm font-semibold text-foreground">
+                          {p.practice_name || `Location ${p.practice_id}`}
+                        </span>
+                        <Switch checked={toggle.master} onCheckedChange={v => setLocMaster(p.practice_id, v)} />
+                      </div>
+
+                      {/* Sub-field rows */}
+                      {toggle.master && (
+                        <>
+                          <Separator />
+                          {subFields.map(({ key, label, value }) => (
+                            <div key={key} className="flex items-center gap-3 py-0.5">
+                              <span className="w-32 flex-shrink-0 text-xs text-muted-foreground">{label}</span>
+                              <span className={`flex-1 text-sm ${value ? "text-foreground" : "text-muted-foreground italic"}`}>
+                                {value || "Not set"}
+                              </span>
+                              <Switch
+                                checked={toggle.fields[key]}
+                                onCheckedChange={v => setLocField(p.practice_id, key, v)}
+                              />
+                            </div>
+                          ))}
+                        </>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
         </>
       )}
