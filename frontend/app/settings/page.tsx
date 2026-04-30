@@ -20,45 +20,21 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { ArrowLeft, User, CreditCard, ChevronDown, ChevronUp, Eye, EyeOff, MapPin, Pencil, Trash2, Info, ExternalLink, Camera } from "lucide-react"
+import { ArrowLeft, User, CreditCard, ChevronDown, ChevronUp, Eye, EyeOff, MapPin, Pencil, Check, Trash2, Info, ExternalLink, Camera } from "lucide-react"
+import { toast } from "sonner"
 import { API_URL } from "@/lib/config"
 import { PresetModal } from "@/components/preset-modal"
 import { type LocationPreset, fetchPresets, presetAddress, presetLabel } from "@/lib/presets"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SignaturePad } from "@/components/signature-pad"
 import { uploadSignatureToStorage } from "@/lib/upload-signature"
 
 const SALUTATIONS = ["Dr", "Mr", "Mrs", "Ms", "Prof", "A/Prof"]
-
-// ── Collapsible section wrapper ──────────────────────────────────────────────
-function CollapsibleSection({ title, children }: { title: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div className="rounded-lg border border-border bg-card">
-      <button
-        type="button"
-        onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between px-6 py-4 text-left"
-      >
-        <span className="text-sm font-semibold text-foreground">{title}</span>
-        {open
-          ? <ChevronUp className="h-4 w-4 text-muted-foreground" />
-          : <ChevronDown className="h-4 w-4 text-muted-foreground" />
-        }
-      </button>
-      {open && (
-        <div className="px-6 pb-6 flex flex-col gap-4 border-t border-border pt-4">
-          {children}
-        </div>
-      )}
-    </div>
-  )
-}
 
 // ── Status message helpers ────────────────────────────────────────────────────
 function StatusMsg({ status, error, successText }: {
@@ -122,38 +98,34 @@ function PasswordInput({ id, value, onChange, placeholder, onEnter }: {
 
 // ── Profile Tab ───────────────────────────────────────────────────────────────
 function ProfileTab() {
+  const [loading, setLoading]           = useState(true)
+  const [editingInfo, setEditingInfo]   = useState(false)
+
   const [salutation, setSalutation]     = useState("")
   const [firstName, setFirstName]       = useState("")
   const [lastName, setLastName]         = useState("")
-  const [phone, setPhone]               = useState("")
-  const [currentEmail, setCurrentEmail] = useState("")
-
   const [origFirstName, setOrigFirstName] = useState("")
   const [origLastName, setOrigLastName]   = useState("")
-
   const [postNominals, setPostNominals] = useState("")
   const [speciality, setSpeciality]     = useState("")
   const [ahpraNumber, setAhpraNumber]   = useState("")
-  const [providerNumber, setProviderNumber] = useState("")
+  const [phone, setPhone]               = useState("")
+
   const [signatureUrl, setSignatureUrl]         = useState("")
   const [signatureDataUrl, setSignatureDataUrl] = useState("")
-  const [signatureMode, setSignatureMode]       = useState<"image" | "draw">("image")
+  const [showSignaturePad, setShowSignaturePad] = useState(false)
   const [isSavingSignature, setIsSavingSignature] = useState(false)
   const [sigSaveStatus, setSigSaveStatus]       = useState<"idle" | "success" | "error">("idle")
-  const [sigSaveError, setSigSaveError]         = useState("")
 
-  const [loading, setLoading]         = useState(true)
-  const [saveStatus, setSaveStatus]   = useState<"idle" | "saving" | "success" | "error">("idle")
-  const [saveError, setSaveError]     = useState("")
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving">("idle")
 
   useEffect(() => {
     let cancelled = false
-    async function loadProfile() {
+    async function load() {
       try {
         await firebaseAuth.authStateReady()
         const firebaseUser = firebaseAuth.currentUser
         if (!firebaseUser || cancelled) { setLoading(false); return }
-
         const token = await firebaseUser.getIdToken()
         const res = await fetch(`${API_URL}/api/firebase-auth/me`, {
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -166,40 +138,60 @@ function ProfileTab() {
           setLastName(u.last_name           || "")
           setOrigFirstName(u.first_name     || "")
           setOrigLastName(u.last_name       || "")
-          setPhone(u.phone                  || "")
           setPostNominals(u.post_nominals   || "")
           setSpeciality(u.speciality        || "")
           setAhpraNumber(u.ahpra_number     || "")
-          setProviderNumber(u.provider_number || "")
+          setPhone(u.phone                  || "")
           if (u.signature_image) {
             setSignatureUrl(u.signature_image)
             setSignatureDataUrl(u.signature_image)
-          }
-
-          const firebaseEmail = firebaseUser.email || ""
-          const localEmail = u.email || ""
-          if (firebaseEmail && firebaseEmail !== localEmail) {
-            const syncRes = await fetch(`${API_URL}/api/firebase-auth/update-profile`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-              body: JSON.stringify({ email: firebaseEmail }),
-            })
-            if (!cancelled && syncRes.ok) setCurrentEmail(firebaseEmail)
-          } else {
-            if (!cancelled) setCurrentEmail(localEmail || firebaseEmail)
           }
         }
       } catch { /* ignore */ } finally {
         if (!cancelled) setLoading(false)
       }
     }
-    loadProfile()
+    load()
     return () => { cancelled = true }
   }, [])
 
+  async function handleDone() {
+    setSaveStatus("saving")
+    try {
+      const res = await fetchWithAuth(`${API_URL}/api/firebase-auth/update-profile`, {
+        method: "PUT",
+        body: JSON.stringify({
+          salutation, first_name: firstName, last_name: lastName, phone,
+          post_nominals: postNominals, speciality, ahpra_number: ahpraNumber,
+        }),
+      })
+      const result = await res.json()
+      if (!result.success) {
+        toast.error(result.error || "Failed to save profile.")
+        setSaveStatus("idle")
+        return
+      }
+      const firebaseUser = firebaseAuth.currentUser
+      if (firebaseUser && (firstName !== origFirstName || lastName !== origLastName)) {
+        await updateProfile(firebaseUser, {
+          displayName: [firstName, lastName].filter(Boolean).join(" "),
+        })
+        setOrigFirstName(firstName)
+        setOrigLastName(lastName)
+      }
+      toast.success("Profile saved successfully.")
+      setSaveStatus("idle")
+      setEditingInfo(false)
+      setShowSignaturePad(false)
+    } catch {
+      toast.error("Could not connect to server.")
+      setSaveStatus("idle")
+    }
+  }
+
   async function handleSaveSignature() {
     if (!signatureDataUrl) return
-    setIsSavingSignature(true); setSigSaveStatus("idle"); setSigSaveError("")
+    setIsSavingSignature(true); setSigSaveStatus("idle")
     try {
       const url = await uploadSignatureToStorage(signatureDataUrl)
       await fetchWithAuth(`${API_URL}/api/firebase-auth/signature`, {
@@ -208,45 +200,13 @@ function ProfileTab() {
       })
       setSignatureUrl(url)
       setSignatureDataUrl(url)
-      setSignatureMode("image")
+      setShowSignaturePad(false)
       setSigSaveStatus("success")
       setTimeout(() => setSigSaveStatus("idle"), 3000)
     } catch {
-      setSigSaveStatus("error"); setSigSaveError("Could not save signature.")
+      setSigSaveStatus("error")
     } finally {
       setIsSavingSignature(false)
-    }
-  }
-
-  async function handleSave() {
-    setSaveStatus("saving"); setSaveError("")
-    try {
-      const res = await fetchWithAuth(`${API_URL}/api/firebase-auth/update-profile`, {
-        method: "PUT",
-        body: JSON.stringify({
-          salutation, first_name: firstName, last_name: lastName, phone,
-          post_nominals: postNominals, speciality,
-          ahpra_number: ahpraNumber, provider_number: providerNumber,
-        }),
-      })
-      const result = await res.json()
-      if (!result.success) {
-        setSaveStatus("error"); setSaveError(result.error || "Failed to save."); return
-      }
-
-      // Sync Firebase Auth displayName if name changed
-      const firebaseUser = firebaseAuth.currentUser
-      if (firebaseUser && (firstName !== origFirstName || lastName !== origLastName)) {
-        const displayName = [firstName, lastName].filter(Boolean).join(" ")
-        await updateProfile(firebaseUser, { displayName })
-        setOrigFirstName(firstName)
-        setOrigLastName(lastName)
-      }
-
-      setSaveStatus("success")
-      setTimeout(() => setSaveStatus("idle"), 3000)
-    } catch {
-      setSaveStatus("error"); setSaveError("Could not connect to server.")
     }
   }
 
@@ -261,126 +221,215 @@ function ProfileTab() {
   return (
     <div className="flex flex-col gap-4">
 
-      {/* ── Personal Details ───────────────────────────────────────────────── */}
+      {/* ── Your Information ───────────────────────────────────────────────── */}
       <div className="rounded-lg border border-border bg-card p-6 flex flex-col gap-4">
-        <h3 className="text-sm font-semibold text-foreground">Personal Details</h3>
 
-        <div className="flex flex-col gap-1.5">
-          <Label className="text-xs">Salutation</Label>
-          <Select value={salutation} onValueChange={setSalutation}>
-            <SelectTrigger className="h-9">
-              <SelectValue placeholder="Select salutation" />
-            </SelectTrigger>
-            <SelectContent>
-              {SALUTATIONS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="firstName" className="text-xs">First Name</Label>
-            <Input id="firstName" value={firstName} onChange={e => setFirstName(e.target.value)} placeholder="First name" />
+        {/* Card header */}
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h3 className="text-sm font-semibold text-foreground">Your Information</h3>
+            {!editingInfo && (
+              <p className="text-xs text-muted-foreground mt-0.5">
+                This information appears on your referral letters as the sender.
+              </p>
+            )}
           </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="lastName" className="text-xs">Last Name</Label>
-            <Input id="lastName" value={lastName} onChange={e => setLastName(e.target.value)} placeholder="Last name" />
-          </div>
-          <div className="flex flex-col gap-1.5 col-span-2">
-            <Label className="text-xs">Email Address</Label>
-            <div className="h-9 flex items-center px-3 rounded-md border border-border bg-muted text-sm text-muted-foreground select-all">
-              {currentEmail || "—"}
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Email is managed via Firebase Authentication. Use the Email Change section below to update it.
-            </p>
-          </div>
-          <div className="flex flex-col gap-1.5 col-span-2">
-            <Label htmlFor="settingsPhone" className="text-xs">Phone Number</Label>
-            <Input id="settingsPhone" type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone number" />
-          </div>
-        </div>
-
-      </div>
-
-      {/* ── Professional Details — collapsible ────────────────────────────── */}
-      <CollapsibleSection title="Professional Details">
-        <div className="grid grid-cols-2 gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="postNominals" className="text-xs">Post Nominals</Label>
-            <Input id="postNominals" value={postNominals} onChange={e => setPostNominals(e.target.value)} placeholder="e.g. BDS MD FRACDS" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="speciality" className="text-xs">Speciality / Profession</Label>
-            <Input id="speciality" value={speciality} onChange={e => setSpeciality(e.target.value)} placeholder="e.g. Dentist / Medical Doctor" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="ahpraNumber" className="text-xs">AHPRA Number</Label>
-            <Input id="ahpraNumber" value={ahpraNumber} onChange={e => setAhpraNumber(e.target.value)} placeholder="AHPRA registration number" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="providerNumber" className="text-xs">Provider Number</Label>
-            <Input id="providerNumber" value={providerNumber} onChange={e => setProviderNumber(e.target.value)} placeholder="Medicare provider number" />
-          </div>
+          {editingInfo ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleDone}
+              disabled={saveStatus === "saving"}
+              className="flex-shrink-0 text-teal-600 border-teal-300 hover:bg-teal-50 hover:text-teal-700"
+            >
+              <Check className="mr-1.5 h-3 w-3" />
+              {saveStatus === "saving" ? "Saving…" : "Done"}
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setEditingInfo(true)}
+              className="flex-shrink-0 text-teal-600 border-teal-300 hover:bg-teal-50 hover:text-teal-700"
+            >
+              <Pencil className="mr-1.5 h-3 w-3" />
+              Edit
+            </Button>
+          )}
         </div>
 
         <Separator />
 
-        {/* ── Signature ───────────────────────────────────────────────────── */}
-        <div className="flex flex-col gap-2">
-          <Label className="text-xs">Signature</Label>
-          <div className="flex items-center gap-1">
-            <Button
-              variant={signatureMode === "image" ? "default" : "ghost"}
-              size="sm" className="h-6 px-2"
-              onClick={() => { setSignatureMode("image"); setSignatureDataUrl(signatureUrl) }}
-            >
-              <span className="text-xs">Use Saved</span>
-            </Button>
-            <Button
-              variant={signatureMode === "draw" ? "default" : "ghost"}
-              size="sm" className="h-6 px-2"
-              onClick={() => { setSignatureMode("draw"); setSignatureDataUrl("") }}
-            >
-              <span className="text-xs">Draw</span>
-            </Button>
-          </div>
-          {signatureMode === "image" ? (
-            <div className="rounded-md border border-border bg-background p-2 flex items-center justify-center" style={{ height: "80px" }}>
-              {signatureUrl ? (
-                <img src={signatureUrl} alt="Saved signature" style={{ maxHeight: "70px", maxWidth: "100%", objectFit: "contain" }} />
+        {/* ── READ MODE ─────────────────────────────────────────────────────── */}
+        {!editingInfo && (
+          <>
+            {/* Row 1: Salutation | First Name | Last Name */}
+            <div className="flex gap-3">
+              <div className="flex-shrink-0" style={{ width: "110px" }}>
+                <p className="text-xs text-muted-foreground">Salutation</p>
+                <p className="text-sm text-foreground mt-0.5">{salutation || "—"}</p>
+              </div>
+              <div className="flex-1">
+                <p className="text-xs text-muted-foreground">First Name</p>
+                <p className="text-sm text-foreground mt-0.5">{firstName || "—"}</p>
+              </div>
+              <div className="flex-1">
+                <p className="text-xs text-muted-foreground">Last Name</p>
+                <p className="text-sm text-foreground mt-0.5">{lastName || "—"}</p>
+              </div>
+            </div>
+
+            {/* Row 2: Post Nominals | Speciality */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <p className="text-xs text-muted-foreground">Post Nominals</p>
+                <p className="text-sm text-foreground mt-0.5">{postNominals || "—"}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Speciality / Profession</p>
+                <p className="text-sm text-foreground mt-0.5">{speciality || "—"}</p>
+              </div>
+            </div>
+
+            {/* Row 3: AHPRA Number */}
+            <div>
+              <p className="text-xs text-muted-foreground">AHPRA Number</p>
+              <p className="text-sm text-foreground mt-0.5">{ahpraNumber || "—"}</p>
+            </div>
+
+            {/* Row 4: Phone Number */}
+            <div>
+              <p className="text-xs text-muted-foreground">Phone Number</p>
+              <p className="text-sm text-foreground mt-0.5">{phone || "—"}</p>
+            </div>
+
+            {/* Signature — read-only */}
+            <Separator />
+            <div className="flex flex-col gap-2">
+              <p className="text-xs text-muted-foreground">Signature</p>
+              <div
+                className="rounded-md border border-border bg-background flex items-center justify-center"
+                style={{ height: "80px" }}
+              >
+                {signatureUrl ? (
+                  <img
+                    src={signatureUrl}
+                    alt="Saved signature"
+                    style={{ maxHeight: "70px", maxWidth: "100%", objectFit: "contain" }}
+                  />
+                ) : (
+                  <span className="text-xs text-muted-foreground italic">No signature saved yet</span>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* ── EDIT MODE ─────────────────────────────────────────────────────── */}
+        {editingInfo && (
+          <>
+            {/* Row 1: Salutation | First Name | Last Name */}
+            <div className="flex gap-3 items-end">
+              <div className="flex flex-col gap-1.5 flex-shrink-0" style={{ width: "110px" }}>
+                <Label className="text-xs">Salutation</Label>
+                <Select value={salutation} onValueChange={setSalutation}>
+                  <SelectTrigger className="h-9">
+                    <SelectValue placeholder="—" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SALUTATIONS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex-1 flex flex-col gap-1.5">
+                <Label htmlFor="infoFirstName" className="text-xs">First Name</Label>
+                <Input id="infoFirstName" value={firstName} onChange={e => setFirstName(e.target.value)} placeholder="First name" />
+              </div>
+              <div className="flex-1 flex flex-col gap-1.5">
+                <Label htmlFor="infoLastName" className="text-xs">Last Name</Label>
+                <Input id="infoLastName" value={lastName} onChange={e => setLastName(e.target.value)} placeholder="Last name" />
+              </div>
+            </div>
+
+            {/* Row 2: Post Nominals | Speciality */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="infoPostNominals" className="text-xs">Post Nominals</Label>
+                <Input id="infoPostNominals" value={postNominals} onChange={e => setPostNominals(e.target.value)} placeholder="e.g. BDS FRACDS" />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="infoSpeciality" className="text-xs">Speciality / Profession</Label>
+                <Input id="infoSpeciality" value={speciality} onChange={e => setSpeciality(e.target.value)} placeholder="e.g. Dentist" />
+              </div>
+            </div>
+
+            {/* Row 3: AHPRA Number */}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="infoAhpra" className="text-xs">AHPRA Number</Label>
+              <Input id="infoAhpra" value={ahpraNumber} onChange={e => setAhpraNumber(e.target.value)} placeholder="AHPRA registration number" />
+            </div>
+
+            {/* Row 4: Phone Number */}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="infoPhone" className="text-xs">Phone Number</Label>
+              <Input id="infoPhone" type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone number" />
+            </div>
+
+            {/* Signature — editable */}
+            <Separator />
+            <div className="flex flex-col gap-2">
+              <Label className="text-xs">Signature</Label>
+              <div
+                className="rounded-md border border-border bg-background flex items-center justify-center"
+                style={{ height: "80px" }}
+              >
+                {signatureUrl ? (
+                  <img
+                    src={signatureUrl}
+                    alt="Saved signature"
+                    style={{ maxHeight: "70px", maxWidth: "100%", objectFit: "contain" }}
+                  />
+                ) : (
+                  <span className="text-xs text-muted-foreground italic">No signature saved yet</span>
+                )}
+              </div>
+              {!showSignaturePad ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="w-full text-xs"
+                  onClick={() => { setShowSignaturePad(true); setSignatureDataUrl("") }}
+                >
+                  Update Signature
+                </Button>
               ) : (
-                <span className="text-xs text-muted-foreground italic">No signature saved — draw one and save it</span>
+                <>
+                  <SignaturePad value={signatureDataUrl} onChange={setSignatureDataUrl} />
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1 text-xs"
+                      onClick={() => { setShowSignaturePad(false); setSignatureDataUrl(signatureUrl) }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="flex-1 text-xs bg-teal-600 hover:bg-teal-700 text-white"
+                      onClick={handleSaveSignature}
+                      disabled={isSavingSignature || !signatureDataUrl}
+                    >
+                      {isSavingSignature ? "Saving…" : "Save Signature"}
+                    </Button>
+                  </div>
+                  {sigSaveStatus === "success" && <span className="text-xs text-green-600">Signature saved.</span>}
+                  {sigSaveStatus === "error" && <span className="text-xs text-red-500">Could not save signature.</span>}
+                </>
               )}
             </div>
-          ) : (
-            <>
-              <SignaturePad
-                value={signatureDataUrl}
-                onChange={(dataUrl) => setSignatureDataUrl(dataUrl)}
-              />
-              <Button
-                size="sm"
-                variant="outline"
-                className="mt-1 h-7 px-3 text-xs w-full"
-                onClick={handleSaveSignature}
-                disabled={isSavingSignature || !signatureDataUrl}
-              >
-                {isSavingSignature ? "Saving…" : "Save Signature"}
-              </Button>
-              {sigSaveStatus === "success" && <span className="text-xs text-green-600">Signature saved.</span>}
-              {sigSaveStatus === "error" && <span className="text-xs text-red-500">{sigSaveError}</span>}
-            </>
-          )}
-        </div>
-      </CollapsibleSection>
-
-      {/* ── Save all profile fields ────────────────────────────────────────── */}
-      <div className="flex items-center gap-3 pt-1">
-        <Button onClick={handleSave} disabled={saveStatus === "saving"} size="sm">
-          {saveStatus === "saving" ? "Saving…" : "Save Changes"}
-        </Button>
-        <StatusMsg status={saveStatus} error={saveError} successText="Profile saved successfully." />
+          </>
+        )}
       </div>
 
     </div>

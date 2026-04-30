@@ -119,21 +119,23 @@ export function ThumbnailsPanel({ letterDraftRef, emailPanelRef }: ThumbnailsPan
         </div>
       </ScrollArea>
 
-      <div className="flex flex-col gap-2 border-t border-border p-4">
+      <div className="flex flex-col gap-2 border-t border-border p-2">
         <Button
+          size="sm"
           onClick={exportPDF}
           disabled={isExporting || thumbnails.length === 0}
-          className="w-full"
+          className="w-full text-xs"
         >
-          <Download className="mr-2 h-4 w-4" />
-          {isExporting ? "Exporting..." : "Export as PDF"}
+          <Download className="mr-1 h-3 w-3 flex-shrink-0" />
+          {isExporting ? "Exporting…" : "Export PDF"}
         </Button>
         <Button
-          className="w-full"
+          size="sm"
+          className="w-full text-xs"
           variant="outline"
           onClick={() => emailPanelRef.current?.sendEmail()}
         >
-          <Send className="mr-2 h-4 w-4" />
+          <Send className="mr-1 h-3 w-3 flex-shrink-0" />
           Send Email
         </Button>
       </div>

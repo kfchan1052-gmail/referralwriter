@@ -42,7 +42,7 @@ function drawFormattedBodyLine(ctx: CanvasRenderingContext2D, line: FWord[], x: 
   let cx = x
   const fill = ctx.fillStyle as string
   for (const w of line) {
-    ctx.font = `${w.italic ? "italic " : ""}${w.bold ? "bold " : ""}11px 'Georgia', serif`
+    ctx.font = `${w.italic ? "italic " : ""}${w.bold ? "700" : "500"} 11px Poppins`
     ctx.fillText(w.text, cx, y)
     const tw = ctx.measureText(w.text).width
     if (w.underline) {
@@ -57,7 +57,7 @@ function drawFormattedBodyLine(ctx: CanvasRenderingContext2D, line: FWord[], x: 
     }
     cx += tw
   }
-  ctx.font = "11px 'Georgia', serif"
+  ctx.font = "500 11px Poppins"
 }
 const A4_HEIGHT_PX = 842
 const PADDING = 48
@@ -81,7 +81,18 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
   const baseScaleRef = useRef(1)
   const [sigImageLoaded, setSigImageLoaded] = useState<HTMLImageElement | null>(null)
   const [formattedBodyLines, setFormattedBodyLines] = useState<FWord[][]>([])
-  
+  const [fontsReady, setFontsReady] = useState(false)
+
+  // Preload Poppins weights so canvas ctx.font resolves correctly
+  useEffect(() => {
+    Promise.all([
+      document.fonts.load("500 11px Poppins"),
+      document.fonts.load("700 11px Poppins"),
+      document.fonts.load("italic 500 11px Poppins"),
+      document.fonts.load("italic 700 11px Poppins"),
+    ]).then(() => setFontsReady(true))
+  }, [])
+
   // Preload signature image - use ref to prevent re-loading same URL
   const sigImageSrcRef = useRef<string>("")
   useEffect(() => {
@@ -234,6 +245,7 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
   
   // Render pages on canvas
   useEffect(() => {
+    if (!fontsReady) return
     canvasRefs.current = canvasRefs.current.slice(0, pages.length)
 
     pages.forEach((pageLines, pageIndex) => {
@@ -264,7 +276,7 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
 
         // Measure where the name starts in "CC: {name}" so subsequent entries
         // can be left-aligned under the first name, not under "CC:"
-        ctx.font = `bold ${CC_FONT}px 'Georgia', serif`
+        ctx.font = `700 ${CC_FONT}px Poppins`
         const firstLineWidth = ctx.measureText(`CC: ${validCCs[0].name}`).width
         const ccLabelWidth = ctx.measureText("CC: ").width
         const nameIndentX = rightEdge - firstLineWidth + ccLabelWidth
@@ -274,7 +286,7 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
         for (let i = 0; i < validCCs.length; i++) {
           const cc = validCCs[i]
 
-          ctx.font = `bold ${CC_FONT}px 'Georgia', serif`
+          ctx.font = `700 ${CC_FONT}px Poppins`
           if (i === 0) {
             ctx.textAlign = "right"
             ctx.fillText(`CC: ${cc.name}`, rightEdge, ccY)
@@ -284,7 +296,7 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
           }
           ccY += CC_LINE_H
 
-          ctx.font = `${CC_FONT}px 'Georgia', serif`
+          ctx.font = `500 ${CC_FONT}px Poppins`
           ctx.textAlign = "left"
           ctx.fillText(cc.clinic, nameIndentX, ccY)
           ccY += CC_LINE_H
@@ -295,7 +307,7 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
 
       // Content
       ctx.fillStyle = "#1a2332"
-      ctx.font = "11px 'Georgia', serif"
+      ctx.font = "500 11px Poppins"
 
       let y = HEADER_HEIGHT + PADDING
       for (const line of pageLines) {
@@ -306,15 +318,15 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
           if (bracketIndex > -1) {
             const namePart = content.slice(0, bracketIndex)
             const specPart = content.slice(bracketIndex)
-            ctx.font = "bold 11px 'Georgia', serif"
+            ctx.font = "700 11px Poppins"
             ctx.fillText(namePart, PADDING, y)
             const nameWidth = ctx.measureText(namePart).width
-            ctx.font = "11px 'Georgia', serif"
+            ctx.font = "500 11px Poppins"
             ctx.fillText(specPart, PADDING + nameWidth, y)
           } else {
-            ctx.font = "bold 11px 'Georgia', serif"
+            ctx.font = "700 11px Poppins"
             ctx.fillText(content, PADDING, y)
-            ctx.font = "11px 'Georgia', serif"
+            ctx.font = "500 11px Poppins"
           }
         } else if (line === "SIGIMG:") {
           if (sigImageLoaded) {
@@ -324,21 +336,21 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
             y += 24
           }
         } else if (line.startsWith("CRED:")) {
-          ctx.font = "bold 11px 'Georgia', serif"
+          ctx.font = "700 11px Poppins"
           ctx.fillText(line.slice(5), PADDING, y)
-          ctx.font = "11px 'Georgia', serif"
+          ctx.font = "500 11px Poppins"
         } else if (recipientFullName && line === recipientFullName) {
-          ctx.font = "bold 11px 'Georgia', serif"
+          ctx.font = "700 11px Poppins"
           ctx.fillText(line, PADDING, y)
-          ctx.font = "11px 'Georgia', serif"
+          ctx.font = "500 11px Poppins"
         } else if (line.startsWith("CC:")) {
-          ctx.font = "bold 11px 'Georgia', serif"
+          ctx.font = "700 11px Poppins"
           ctx.fillText(line, PADDING, y)
-          ctx.font = "11px 'Georgia', serif"
+          ctx.font = "500 11px Poppins"
         } else if (line.startsWith("RE:")) {
-          ctx.font = "bold 11px 'Georgia', serif"
+          ctx.font = "700 11px Poppins"
           ctx.fillText(line, PADDING, y)
-          ctx.font = "11px 'Georgia', serif"
+          ctx.font = "500 11px Poppins"
         } else if (line.startsWith("Dear ")) {
           ctx.fillText(line, PADDING, y)
         } else if (line.startsWith("Yours Sincerely")) {
@@ -355,7 +367,7 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
       // Footer
       drawFooter(ctx, pageIndex + 1, pages.length)
     })
-  }, [pages, sigImageLoaded, validCCs, formattedBodyLines, data.footerStyle, data.senderClinicName, data.senderAddressLine1, data.senderAddressLine2, data.senderPhone, data.senderEmail, recipientFullName, data.colorScheme])
+  }, [pages, sigImageLoaded, validCCs, formattedBodyLines, fontsReady, data.footerStyle, data.senderClinicName, data.senderAddressLine1, data.senderAddressLine2, data.senderPhone, data.senderEmail, recipientFullName, data.colorScheme])
 
   function drawHeader(ctx: CanvasRenderingContext2D) {
     const scheme = COLOR_SCHEMES[(data.colorScheme as ColorSchemeKey)] ?? COLOR_SCHEMES.green
@@ -374,13 +386,13 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
 
     // Clinic name (left)
     ctx.fillStyle = scheme.text
-    ctx.font = "bold 14px 'Georgia', serif"
+    ctx.font = "700 14px Poppins"
     ctx.textAlign = "left"
     ctx.fillText(data.senderClinicName, PADDING, 35)
 
     // Sender details (right)
     ctx.fillStyle = scheme.text
-    ctx.font = "9px 'Georgia', serif"
+    ctx.font = "500 9px Poppins"
     ctx.textAlign = "right"
     ctx.fillText(senderFullName, A4_WIDTH_PX - PADDING, 30)
     ctx.fillText(data.senderClinicName, A4_WIDTH_PX - PADDING, 44)
@@ -405,7 +417,7 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
     ctx.stroke()
 
     ctx.fillStyle = scheme.text
-    ctx.font = "8px 'Georgia', serif"
+    ctx.font = "500 8px Poppins"
 
     if (data.footerStyle === "detailed") {
       ctx.textAlign = "left"

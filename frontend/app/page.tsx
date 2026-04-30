@@ -13,7 +13,7 @@ import { EmailLetterPanel, type EmailLetterPanelRef } from "@/components/email-l
 import { AdminPanel } from "@/components/admin-panel"
 import { type User } from "@/lib/types"
 import { Button } from "@/components/ui/button"
-import { LogOut, Users, Loader2, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Settings } from "lucide-react"
+import { LogOut, Users, Loader2, ChevronDown, ChevronUp, Settings } from "lucide-react"
 import { ScreenshotFile } from "@/components/screenshot-panel"
 import { API_URL } from "@/lib/config"
 
@@ -87,7 +87,6 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
   const emailPanelRef = useRef<EmailLetterPanelRef>(null)
   const router = useRouter()
   const [showAdmin, setShowAdmin] = useState(false)
-  const [controlPanelOpen, setControlPanelOpen] = useState(true)
   const [emailPanelOpen, setEmailPanelOpen] = useState(true)
   const [selectedScreenshots, setSelectedScreenshots] = useState<ScreenshotFile[]>([])
 
@@ -120,7 +119,9 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
               <p className="text-xs font-medium text-foreground">
                 {[user.salutation, user.first_name, user.last_name].filter(Boolean).join(" ") || user.username}
               </p>
-              <p className="text-[11px] text-muted-foreground">{user.account_no} · {user.role}</p>
+              <p className="text-[11px] text-muted-foreground">
+                {[user.account_no, user.speciality].filter(Boolean).join(" · ")}
+              </p>
             </div>
             <Button variant="ghost" size="sm" className="h-7 w-7 p-0" title="Settings" onClick={() => router.push("/settings")}>
               <Settings className="h-3.5 w-3.5" />
@@ -141,66 +142,45 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
 
       <div className="flex flex-1 overflow-hidden">
 
-        {/* Left: Control Panel with collapse toggle */}
-        <div
-          className="relative flex-shrink-0 overflow-hidden transition-all duration-300 ease-in-out"
-          style={{ width: controlPanelOpen ? "510px" : "0px" }}
-        >
-          <div className="w-[510px] h-full overflow-hidden">
-            <ControlPanel />
-          </div>
+        {/* Left: Control Panel */}
+        <div className="w-[510px] flex-shrink-0 overflow-hidden">
+          <ControlPanel />
         </div>
 
-        {/* Right side: toggle + content + email panel */}
-        <div className="flex flex-1 flex-col overflow-hidden">
+        {/* Right side: letter+email column + thumbnails */}
+        <div className="flex flex-1 overflow-hidden">
 
-          {/* Top row: toggle button + letter draft + thumbnails */}
-          <div className="flex flex-1 overflow-hidden">
-
-            {/* Control Panel toggle button */}
-            <div className="relative flex-shrink-0 flex items-center">
-              <button
-                onClick={() => setControlPanelOpen(!controlPanelOpen)}
-                className="flex items-center justify-center w-6 h-16 bg-primary text-primary-foreground rounded-r-md hover:bg-primary/80 transition-colors z-10 shadow-md"
-                title={controlPanelOpen ? "Collapse control panel" : "Expand control panel"}
-              >
-                {controlPanelOpen
-                  ? <ChevronLeft className="h-4 w-4" />
-                  : <ChevronRight className="h-4 w-4" />
-                }
-              </button>
-            </div>
-
-            {/* Letter Draft */}
+          {/* Letter Draft + Email Panel — stacked in their own column */}
+          <div className="flex-1 flex flex-col overflow-hidden">
             <div className="flex-1 overflow-hidden">
               <LetterDraftPanel ref={letterDraftRef} />
             </div>
 
-            {/* Thumbnails */}
-            <div className="w-[135px] flex-shrink-0 overflow-hidden">
-              <ThumbnailsPanel letterDraftRef={letterDraftRef} emailPanelRef={emailPanelRef} />
+            {/* Email panel — constrained to letter preview width */}
+            <div className="flex-shrink-0">
+              <button
+                onClick={() => setEmailPanelOpen(!emailPanelOpen)}
+                className="w-full flex items-center justify-between px-4 py-2 bg-primary/10 border-t-2 border-primary hover:bg-primary/20 transition-colors"
+                title={emailPanelOpen ? "Collapse email panel" : "Expand email panel"}
+              >
+                <span className="text-xs font-semibold text-primary uppercase tracking-wider">✉ Email Panel</span>
+                {emailPanelOpen
+                  ? <ChevronDown className="h-4 w-4 text-primary" />
+                  : <ChevronUp className="h-4 w-4 text-primary" />
+                }
+              </button>
+              <div
+                className="overflow-hidden transition-all duration-300 ease-in-out"
+                style={{ maxHeight: emailPanelOpen ? "400px" : "0px" }}
+              >
+                <EmailLetterPanel ref={emailPanelRef} screenshotAttachments={selectedScreenshots} />
+              </div>
             </div>
           </div>
 
-          {/* Email panel — flush against control panel, spans full right-side width */}
-          <div className="flex-shrink-0">
-            <button
-              onClick={() => setEmailPanelOpen(!emailPanelOpen)}
-              className="w-full flex items-center justify-between px-4 py-2 bg-primary/10 border-t-2 border-primary hover:bg-primary/20 transition-colors"
-              title={emailPanelOpen ? "Collapse email panel" : "Expand email panel"}
-            >
-              <span className="text-xs font-semibold text-primary uppercase tracking-wider">✉ Email Panel</span>
-              {emailPanelOpen
-                ? <ChevronDown className="h-4 w-4 text-primary" />
-                : <ChevronUp className="h-4 w-4 text-primary" />
-              }
-            </button>
-            <div
-              className="overflow-hidden transition-all duration-300 ease-in-out"
-              style={{ maxHeight: emailPanelOpen ? "400px" : "0px" }}
-            >
-              <EmailLetterPanel ref={emailPanelRef} screenshotAttachments={selectedScreenshots} />
-            </div>
+          {/* Thumbnails */}
+          <div className="w-[135px] flex-shrink-0 overflow-hidden">
+            <ThumbnailsPanel letterDraftRef={letterDraftRef} emailPanelRef={emailPanelRef} />
           </div>
 
         </div>
