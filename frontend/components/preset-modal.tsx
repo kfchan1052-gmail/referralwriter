@@ -15,14 +15,12 @@ import { API_URL } from "@/lib/config"
 import { COLOR_SCHEMES, type ColorSchemeKey } from "@/lib/color-schemes"
 
 const SCHEME_LABELS: Record<ColorSchemeKey, string> = {
-  green:   "Forest Green",
-  blue:    "Sky Blue",
-  grey:    "Slate Grey",
-  pink:    "Soft Pink",
-  orange:  "Warm Orange",
-  cyan:    "Ocean Cyan",
-  magenta: "Berry Magenta",
-  purple:  "Lavender Purple",
+  pink:     "Pink & White",
+  navy:     "Navy Blue & Soft White",
+  charcoal: "Charcoal & Mint",
+  teal:     "Teal & White",
+  green:    "Forest Green & Warm White",
+  purple:   "Midnight Purple & Blush",
 }
 
 interface PresetModalProps {
@@ -47,7 +45,7 @@ export function PresetModal({ open, onClose, onSuccess, preset }: PresetModalPro
   const [fax, setFax]                     = useState("")
   const [email, setEmail]                 = useState("")
   const [website, setWebsite]             = useState("")
-  const [colourScheme, setColourScheme]   = useState<ColorSchemeKey>("grey")
+  const [colourScheme, setColourScheme]   = useState<ColorSchemeKey>("pink")
   const [isDefault, setIsDefault]         = useState(false)
   const [isSearchable, setIsSearchable]   = useState(false)
 
@@ -68,13 +66,13 @@ export function PresetModal({ open, onClose, onSuccess, preset }: PresetModalPro
       setFax(preset.fax                  || "")
       setEmail(preset.practice_email     || preset.practitioner_email   || "")
       setWebsite(preset.website          || "")
-      setColourScheme((preset.colour_scheme as ColorSchemeKey) || "grey")
+      setColourScheme((preset.colour_scheme as ColorSchemeKey) || "pink")
       setIsDefault(preset.is_default)
       setIsSearchable(preset.is_searchable)
     } else {
       setPracticeName(""); setAddressLine1(""); setAddressLine2("")
       setSuburb(""); setState(""); setPostCode(""); setPhone(""); setFax("")
-      setEmail(""); setWebsite(""); setColourScheme("grey")
+      setEmail(""); setWebsite(""); setColourScheme("pink")
       setIsDefault(false); setIsSearchable(false)
     }
     setError("")

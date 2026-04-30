@@ -202,7 +202,7 @@ export function ControlPanel() {
     updateField("senderPhone",         p.phone_no || p.practitioner_phone_no || "")
     updateField("senderEmail",         p.practice_email || p.practitioner_email || "")
     updateField("senderWebsite",       p.website || "")
-    updateField("colorScheme",         p.colour_scheme || "green")
+    updateField("colorScheme",         p.colour_scheme || "pink")
   }
 
   function handlePresetChange(practiceIdStr: string) {
@@ -715,8 +715,8 @@ export function ControlPanel() {
                 const schemeKey = (selectedPreset?.colour_scheme || "green") as ColorSchemeKey
                 const scheme = COLOR_SCHEMES[schemeKey] ?? COLOR_SCHEMES.green
                 const schemeNames: Record<ColorSchemeKey, string> = {
-                  green: "Forest Green", blue: "Sky Blue", grey: "Slate Grey", pink: "Soft Pink",
-                  orange: "Warm Orange", cyan: "Ocean Cyan", magenta: "Berry Magenta", purple: "Lavender Purple",
+                  pink: "Pink & White", navy: "Navy Blue & Soft White", charcoal: "Charcoal & Mint",
+                  teal: "Teal & White", green: "Forest Green & Warm White", purple: "Midnight Purple & Blush",
                 }
                 return (
                   <div>

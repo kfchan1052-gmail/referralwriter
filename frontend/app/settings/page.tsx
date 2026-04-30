@@ -26,7 +26,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { ArrowLeft, User, CreditCard, ChevronDown, ChevronUp, Eye, EyeOff, MapPin, Pencil, Trash2, Info } from "lucide-react"
+import { ArrowLeft, User, CreditCard, ChevronDown, ChevronUp, Eye, EyeOff, MapPin, Pencil, Trash2, Info, ExternalLink, Camera } from "lucide-react"
 import { API_URL } from "@/lib/config"
 import { PresetModal } from "@/components/preset-modal"
 import { type LocationPreset, fetchPresets, presetAddress, presetLabel } from "@/lib/presets"
@@ -969,6 +969,39 @@ function PresetsTab() {
 // ── Public Page Tab ───────────────────────────────────────────────────────────
 function PublicPageTab() {
   const [enabled, setEnabled] = useState(false)
+  const [firstName, setFirstName] = useState("")
+  const [lastName, setLastName]   = useState("")
+  const [accountNo, setAccountNo] = useState("")
+  const [bio, setBio]             = useState("")
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      try {
+        await firebaseAuth.authStateReady()
+        const firebaseUser = firebaseAuth.currentUser
+        if (!firebaseUser || cancelled) return
+        const token = await firebaseUser.getIdToken()
+        const res = await fetch(`${API_URL}/api/firebase-auth/me`, {
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        })
+        const data = await res.json()
+        if (data.success && !cancelled) {
+          const u = data.user
+          setFirstName(u.first_name  || "")
+          setLastName(u.last_name    || "")
+          setAccountNo(u.account_no  || "")
+        }
+      } catch { /* ignore */ }
+    }
+    load()
+    return () => { cancelled = true }
+  }, [])
+
+  const slug = [firstName, lastName].filter(Boolean).join("").toLowerCase().replace(/\s+/g, "")
+  const publicUrl = `www.referralwriterai.com.au/dr${slug}${accountNo.toLowerCase()}`
+  const initials  = [firstName[0], lastName[0]].filter(Boolean).join("").toUpperCase() || "?"
+
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -977,6 +1010,8 @@ function PublicPageTab() {
           Create a public page to share your professional information with patients and colleagues.
         </p>
       </div>
+
+      {/* Enable toggle */}
       <div className="rounded-lg border border-border bg-card p-4 flex items-center justify-between gap-4">
         <div>
           <p className="text-sm font-medium text-foreground">Enable Public Page</p>
@@ -984,6 +1019,63 @@ function PublicPageTab() {
         </div>
         <Switch checked={enabled} onCheckedChange={setEnabled} />
       </div>
+
+      {enabled && (
+        <>
+          {/* Public URL */}
+          <div className="rounded-lg border border-border bg-card p-4 flex flex-col gap-2">
+            <Label className="text-xs font-medium">Your Public Page URL</Label>
+            <div className="flex items-center gap-2">
+              <div className="flex-1 h-9 flex items-center px-3 rounded-md border border-border bg-muted text-sm text-muted-foreground select-all truncate">
+                {publicUrl}
+              </div>
+              <button
+                type="button"
+                className="h-9 w-9 flex items-center justify-center rounded-md border border-border bg-card hover:bg-muted transition-colors flex-shrink-0"
+                title="Open public page"
+                onClick={() => window.open(`https://${publicUrl}`, "_blank")}
+              >
+                <ExternalLink className="h-4 w-4 text-muted-foreground" />
+              </button>
+            </div>
+          </div>
+
+          {/* Profile Picture */}
+          <div className="rounded-lg border border-border bg-card p-4 flex flex-col gap-3">
+            <Label className="text-xs font-medium">Profile Picture</Label>
+            <div className="flex items-center gap-4">
+              <div className="relative flex-shrink-0">
+                <div className="h-16 w-16 rounded-full bg-primary flex items-center justify-center">
+                  <span className="text-xl font-bold text-primary-foreground">{initials}</span>
+                </div>
+                <button
+                  type="button"
+                  className="absolute bottom-0 right-0 h-6 w-6 rounded-full bg-card border border-border flex items-center justify-center hover:bg-muted transition-colors"
+                  title="Upload photo"
+                >
+                  <Camera className="h-3 w-3 text-muted-foreground" />
+                </button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Upload a professional photo to display on your public page.
+              </p>
+            </div>
+          </div>
+
+          {/* About You */}
+          <div className="rounded-lg border border-border bg-card p-4 flex flex-col gap-2">
+            <Label className="text-xs font-medium">About You</Label>
+            <p className="text-xs text-muted-foreground">Add a short bio to introduce yourself to visitors</p>
+            <textarea
+              value={bio}
+              onChange={e => setBio(e.target.value)}
+              rows={4}
+              placeholder="Write a brief introduction about yourself, your experience, and areas of expertise..."
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring resize-none"
+            />
+          </div>
+        </>
+      )}
     </div>
   )
 }

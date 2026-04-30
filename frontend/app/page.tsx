@@ -151,27 +151,38 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
           </div>
         </div>
 
-        {/* Control Panel toggle button */}
-        <div className="relative flex-shrink-0 flex items-center">
-          <button
-            onClick={() => setControlPanelOpen(!controlPanelOpen)}
-            className="flex items-center justify-center w-6 h-16 bg-primary text-primary-foreground rounded-r-md hover:bg-primary/80 transition-colors z-10 shadow-md"
-            title={controlPanelOpen ? "Collapse control panel" : "Expand control panel"}
-          >
-            {controlPanelOpen
-              ? <ChevronLeft className="h-4 w-4" />
-              : <ChevronRight className="h-4 w-4" />
-            }
-          </button>
-        </div>
-
-        {/* Middle: Letter Draft + Email */}
+        {/* Right side: toggle + content + email panel */}
         <div className="flex flex-1 flex-col overflow-hidden">
-          <div className="flex-1 overflow-hidden">
-            <LetterDraftPanel ref={letterDraftRef} />
+
+          {/* Top row: toggle button + letter draft + thumbnails */}
+          <div className="flex flex-1 overflow-hidden">
+
+            {/* Control Panel toggle button */}
+            <div className="relative flex-shrink-0 flex items-center">
+              <button
+                onClick={() => setControlPanelOpen(!controlPanelOpen)}
+                className="flex items-center justify-center w-6 h-16 bg-primary text-primary-foreground rounded-r-md hover:bg-primary/80 transition-colors z-10 shadow-md"
+                title={controlPanelOpen ? "Collapse control panel" : "Expand control panel"}
+              >
+                {controlPanelOpen
+                  ? <ChevronLeft className="h-4 w-4" />
+                  : <ChevronRight className="h-4 w-4" />
+                }
+              </button>
+            </div>
+
+            {/* Letter Draft */}
+            <div className="flex-1 overflow-hidden">
+              <LetterDraftPanel ref={letterDraftRef} />
+            </div>
+
+            {/* Thumbnails */}
+            <div className="w-[135px] flex-shrink-0 overflow-hidden">
+              <ThumbnailsPanel letterDraftRef={letterDraftRef} emailPanelRef={emailPanelRef} />
+            </div>
           </div>
 
-          {/* Email panel with collapse toggle */}
+          {/* Email panel — flush against control panel, spans full right-side width */}
           <div className="flex-shrink-0">
             <button
               onClick={() => setEmailPanelOpen(!emailPanelOpen)}
@@ -184,7 +195,6 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
                 : <ChevronUp className="h-4 w-4 text-primary" />
               }
             </button>
-
             <div
               className="overflow-hidden transition-all duration-300 ease-in-out"
               style={{ maxHeight: emailPanelOpen ? "400px" : "0px" }}
@@ -192,11 +202,7 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
               <EmailLetterPanel ref={emailPanelRef} screenshotAttachments={selectedScreenshots} />
             </div>
           </div>
-        </div>
 
-        {/* Right: Thumbnails */}
-        <div className="w-[180px] flex-shrink-0 overflow-hidden">
-          <ThumbnailsPanel letterDraftRef={letterDraftRef} emailPanelRef={emailPanelRef} />
         </div>
       </div>
 

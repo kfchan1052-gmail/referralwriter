@@ -152,7 +152,7 @@ const defaultData: LetterData = {
   signatureImage: "",
   footerStyle: "standard",
   headerStyle: "classic",
-  colorScheme: "green",
+  colorScheme: "pink",
 }
 
 interface LetterContextType {

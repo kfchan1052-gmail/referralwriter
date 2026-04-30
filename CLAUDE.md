@@ -1,5 +1,5 @@
 # CLAUDE.md
-timestamp: Monday, 28/4/2026 (updated)
+timestamp: Wednesday, 30/4/2026 (updated)
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
@@ -390,6 +390,17 @@ created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 - Firebase Admin SDK credentials (`FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`) must be set in Railway backend environment
 - `NODE_ENV=production` should be set on Railway; no longer affects cookie config (sessions removed) but may affect other behaviour
 - Railway may pause free-tier projects when usage limits are exceeded — check billing dashboard
+
+## Recent Changes (as of 30/4/2026)
+
+- **Thumbnails panel width reduced**: Right-side thumbnails panel reduced from `w-[180px]` to `w-[135px]` (75% of original) in `app/page.tsx`.
+- **Email panel flush against control panel**: Layout restructured in `app/page.tsx` so the email panel spans the full right-side width (toggle + letter draft + thumbnails), starting flush against the control panel edge. Previously it was nested inside the middle flex column, causing a 24px offset equal to the toggle button width.
+- **Colour schemes replaced**: `lib/color-schemes.ts` now has 6 schemes replacing the original 8. New keys: `pink` (Pink & White, `#FF1A8C`), `navy` (Navy Blue & Soft White), `charcoal` (Charcoal & Mint), `teal` (Teal & White), `green` (Forest Green & Warm White), `purple` (Midnight Purple & Blush). Removed: `blue`, `grey`, `orange`, `cyan`, `magenta`. Default scheme changed from `"green"` to `"pink"` across `letter-context.tsx`, `preset-modal.tsx`, and `control-panel.tsx`. `SCHEME_LABELS` updated in `preset-modal.tsx` and `control-panel.tsx`.
+- **Public Page tab expanded**: `PublicPageTab` in `app/settings/page.tsx` now fetches the logged-in user's `first_name`, `last_name`, and `account_no`. When "Enable Public Page" toggle is ON, three additional cards appear: (1) read-only public URL (`www.referralwriterai.com.au/dr{firstname}{lastname}{accountno}`) with an external link button, (2) circular avatar showing user initials with a camera icon overlay for future photo upload, (3) "About You" textarea for a short bio. All sections hidden when toggle is OFF.
+- **Practice Locations tab redesigned**: Location cards updated to new style — bold practice name, teal "Default" pill, address lines split per row, phone | email on one line, website line, "Receive referrals at this location" toggle with Info icon. Button renamed "+ Add Location". Card gap reduced to `gap-1.5`.
+- **v3-development is current active branch**: All active development continues on `v3-development`. `v2-development` is the previous stable branch.
+
+---
 
 ## Recent Changes (as of 29/4/2026)
 
