@@ -408,7 +408,12 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
     const scheme = COLOR_SCHEMES[(data.colorScheme as ColorSchemeKey)] ?? COLOR_SCHEMES.green
     const footerY = A4_HEIGHT_PX - FOOTER_HEIGHT
 
-    // Top border
+    // Footer background (matches header colour)
+    ctx.globalAlpha = 1
+    ctx.fillStyle = scheme.background
+    ctx.fillRect(0, footerY, A4_WIDTH_PX, FOOTER_HEIGHT)
+
+    // Top accent border
     ctx.strokeStyle = scheme.accent
     ctx.lineWidth = 1
     ctx.beginPath()
@@ -416,7 +421,9 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
     ctx.lineTo(A4_WIDTH_PX - PADDING, footerY)
     ctx.stroke()
 
-    ctx.fillStyle = scheme.text
+    // Footer text — always white so it reads against the coloured background
+    ctx.globalAlpha = 1
+    ctx.fillStyle = "#FFFFFF"
     ctx.font = "500 8px Poppins"
 
     if (data.footerStyle === "detailed") {
