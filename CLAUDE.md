@@ -7,6 +7,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ReferralWriter AI is a medical referral letter generator for dental/medical practitioners. It has a **Next.js frontend** and an **Express/Node backend** running as separate processes. The database is **PostgreSQL hosted on Railway**. Authentication is handled entirely via **Firebase Authentication** — session-based auth has been completely removed from `v2-development`. Active development is on the `v3-development` branch.
 
+## Railway Deployment Configuration
+
+Railway hosts two separate services — backend and frontend. Each has its own `railway.json`:
+
+- **Backend**: uses root `/railway.json` — start command: `node server.js`
+- **Frontend**: uses `/frontend/railway.json` — start command: `npm start`, build command: `npm install && npm run build`
+
+Never delete or modify these files without updating both Railway services accordingly.
+
 ## Running the App
 
 ### Quick Start (recommended after reboot)
@@ -380,6 +389,7 @@ created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 - `.gitignore` excludes: `node_modules/`, `.next/`, `.env*.local`, `*.db`, `*.sqlite`, `.env`
 - `backend/.env` is excluded from git — recreate manually on new machines
 - `frontend/.env.local` is excluded from git — recreate manually
+- `frontend/tsconfig.tsbuildinfo` must never be committed to git. It is in `frontend/.gitignore`. If Railway builds fail with a "mount conflict" error on `tsconfig.tsbuildinfo`, run: `git rm --cached frontend/tsconfig.tsbuildinfo` then recommit.
 
 ## Railway Deployment
 
@@ -406,6 +416,7 @@ created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 - **Export PDF / Send Email button font size reduced**: Both buttons in the pages/thumbnails panel bottom area changed to `size="sm"` with explicit `text-xs`, icons reduced to `h-3 w-3`, container padding reduced to `p-2`. "Export as PDF" label shortened to "Export PDF".
 - **Control panel collapse feature removed**: Control panel is now always visible and fixed at `w-[510px]`. Toggle button, `controlPanelOpen` state, animated width wrapper, and `ChevronLeft`/`ChevronRight` imports all removed from `app/page.tsx`.
 - **Header subtitle changed from role to speciality**: Top-right user header in `app/page.tsx` now shows `account_no · speciality` (using `filter(Boolean).join(" · ")`) instead of `account_no · role`. Speciality omitted if empty.
+- **Railway frontend crash fixed**: Frontend service was crashing with `Cannot find module '/app/server.js'` because it was using the root `railway.json` (meant for backend). Fixed by adding `frontend/railway.json` with correct Next.js start command (`npm start`) and build command (`npm install && npm run build`).
 
 ---
 
