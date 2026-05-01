@@ -636,14 +636,14 @@ export function ControlPanel() {
               <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Sender Practice Location</Label>
               {openSenderPractice ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
             </button>
-            {!openSenderPractice && (data.senderClinicName || selectedPracticeId) && (
+            {!openSenderPractice && (data.senderClinicName || data.senderAddressLine1 || data.senderAddressLine2) && (
               <button className="w-full text-left mt-0.5" onClick={() => setOpenSenderPractice(true)}>
                 {data.senderClinicName && (
                   <p className="text-sm font-medium text-foreground leading-snug">{data.senderClinicName}</p>
                 )}
-                {selectedPracticeId && presets.find(p => p.practice_id === selectedPracticeId) && (
+                {(data.senderAddressLine1 || data.senderAddressLine2) && (
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    {presetLabel(presets.find(p => p.practice_id === selectedPracticeId)!)}
+                    {[data.senderAddressLine1, data.senderAddressLine2].filter(Boolean).join(", ")}
                   </p>
                 )}
               </button>
