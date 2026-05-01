@@ -65,6 +65,24 @@ const LINE_HEIGHT = 16
 const HEADER_HEIGHT = 110
 const FOOTER_HEIGHT = 60
 
+function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  if (!text) return []
+  const words = text.split(" ")
+  const lines: string[] = []
+  let current = ""
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word
+    if (ctx.measureText(candidate).width > maxWidth && current) {
+      lines.push(current)
+      current = word
+    } else {
+      current = candidate
+    }
+  }
+  if (current) lines.push(current)
+  return lines
+}
+
 export interface LetterDraftPanelRef {
   getPages: () => HTMLCanvasElement[]
 }
@@ -367,7 +385,7 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
       // Footer
       drawFooter(ctx, pageIndex + 1, pages.length)
     })
-  }, [pages, sigImageLoaded, validCCs, formattedBodyLines, fontsReady, data.footerStyle, data.senderClinicName, data.senderAddressLine1, data.senderAddressLine2, data.senderPhone, data.senderEmail, recipientFullName, data.colorScheme])
+  }, [pages, sigImageLoaded, validCCs, formattedBodyLines, fontsReady, data.footerStyle, data.senderClinicName, data.senderAddressLine1, data.senderAddressLine2, data.senderPhone, data.senderEmail, data.senderWebsite, senderFullName, recipientFullName, data.colorScheme])
 
   function drawHeader(ctx: CanvasRenderingContext2D) {
     const scheme = COLOR_SCHEMES[(data.colorScheme as ColorSchemeKey)] ?? COLOR_SCHEMES.green
@@ -384,24 +402,76 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
     ctx.lineTo(A4_WIDTH_PX, HEADER_HEIGHT)
     ctx.stroke()
 
-    // Clinic name (left)
-    ctx.fillStyle = scheme.text
-    ctx.font = "700 14px Poppins"
-    ctx.textAlign = "left"
-    ctx.fillText(data.senderClinicName, PADDING, 35)
+    const col2X = Math.round(A4_WIDTH_PX * (2 / 3))  // hard boundary between columns
+    const COL_GAP = 20                                 // gap inset from the boundary
+    const col1TextMaxW = col2X - PADDING - COL_GAP    // col1 wraps within this width
+    const col2TextX = col2X + COL_GAP                 // col2 text starts here
+    const NAME_LINE_H = 16
+    const DETAIL_LINE_H = 11
 
-    // Sender details (right)
     ctx.fillStyle = scheme.text
-    ctx.font = "500 9px Poppins"
-    ctx.textAlign = "right"
-    ctx.fillText(senderFullName, A4_WIDTH_PX - PADDING, 30)
-    ctx.fillText(data.senderClinicName, A4_WIDTH_PX - PADDING, 44)
-    ctx.fillText(data.senderAddressLine1, A4_WIDTH_PX - PADDING, 58)
-    ctx.fillText(data.senderAddressLine2, A4_WIDTH_PX - PADDING, 72)
-    ctx.fillText(data.senderPhone, A4_WIDTH_PX - PADDING, 86)
-    ctx.fillText(data.senderEmail, A4_WIDTH_PX - PADDING, 98)
+    ctx.textAlign = "left"
+
+    // ── Column 1 (left 2/3): practice name (wrapping) + address ───────
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, 0, col2X, HEADER_HEIGHT)
+    ctx.clip()
+
+    ctx.font = "700 13px Poppins"
+    const nameLines = wrapText(ctx, data.senderClinicName || "", col1TextMaxW)
+    let col1Y = 32
+    for (const line of nameLines) {
+      ctx.fillText(line, PADDING, col1Y)
+      col1Y += NAME_LINE_H
+    }
+
+    ctx.restore()
+
+    // ── Column 2 (right 1/3): doctor + practice + address + contacts ──
+    // Clipped to [col2X, A4_WIDTH_PX] so nothing bleeds left into col1.
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(col2X, 0, A4_WIDTH_PX - col2X, HEADER_HEIGHT)
+    ctx.clip()
 
     ctx.textAlign = "left"
+    ctx.font = "700 9px Poppins"
+    let col2Y = 22
+
+    if (senderFullName) {
+      ctx.fillText(senderFullName, col2TextX, col2Y)
+      col2Y += DETAIL_LINE_H
+    }
+
+    ctx.font = "500 8px Poppins"
+    if (data.senderClinicName) {
+      const col2MaxW = A4_WIDTH_PX - col2TextX - PADDING
+      const clinicLines = wrapText(ctx, data.senderClinicName, col2MaxW)
+      for (const line of clinicLines) {
+        ctx.fillText(line, col2TextX, col2Y)
+        col2Y += DETAIL_LINE_H
+      }
+    }
+    if (data.senderAddressLine1) {
+      ctx.fillText(data.senderAddressLine1, col2TextX, col2Y)
+      col2Y += DETAIL_LINE_H
+    }
+    if (data.senderAddressLine2) {
+      ctx.fillText(data.senderAddressLine2, col2TextX, col2Y)
+      col2Y += DETAIL_LINE_H
+    }
+
+    // Gap before contact details
+    col2Y += 5
+
+    const contacts = [data.senderEmail, data.senderPhone, data.senderWebsite].filter(Boolean) as string[]
+    for (const line of contacts) {
+      ctx.fillText(line, col2TextX, col2Y)
+      col2Y += DETAIL_LINE_H
+    }
+
+    ctx.restore()
   }
 
   function drawFooter(ctx: CanvasRenderingContext2D, pageNum: number, totalPages: number) {

@@ -32,7 +32,6 @@ import { firebaseAuth } from "@/lib/firebase"
 import { useRef, useState, useEffect } from "react"
 import { SpeechRecognition, SpeechRecognitionEvent } from "types/speech-recognition" // Assuming SpeechRecognition and SpeechRecognitionEvent are declared in a types file
 
-import { PresetModal } from "@/components/preset-modal"
 import { type LocationPreset, presetLabel } from "@/lib/presets"
 import { COLOR_SCHEMES, type ColorSchemeKey } from "@/lib/color-schemes"
 
@@ -108,7 +107,6 @@ export function ControlPanel() {
   // ── Location presets ────────────────────────────────────────────────────────
   const [presets, setPresets]               = useState<LocationPreset[]>([])
   const [selectedPracticeId, setSelectedPracticeId] = useState<number | null>(null)
-  const [presetModalOpen, setPresetModalOpen] = useState(false)
 
   // On mount: wait for Firebase auth, then load profile + presets in parallel
   useEffect(() => {
@@ -667,47 +665,40 @@ export function ControlPanel() {
                 </Select>
                 <Button
                   variant="ghost" size="sm" className="h-8 px-2 flex-shrink-0"
-                  onClick={() => setPresetModalOpen(true)}
+                  onClick={() => router.push("/settings?tab=locations")}
                 >
                   <Pencil className="mr-1 h-3 w-3" />
-                  <span className="text-xs">Add New</span>
+                  <span className="text-xs">Edit</span>
                 </Button>
               </div>
 
               <div>
-                <Label htmlFor="senderClinicName" className="text-xs text-muted-foreground">Practice Location</Label>
-                <Input id="senderClinicName" value={data.senderClinicName}
-                  onChange={e => updateField("senderClinicName", e.target.value)} placeholder="Clinic name" />
+                <Label className="text-xs text-muted-foreground">Practice Location</Label>
+                <Input value={data.senderClinicName} readOnly className="bg-muted/50 cursor-default" />
               </div>
               <div>
-                <Label htmlFor="senderWebsite" className="text-xs text-muted-foreground">Practice Website</Label>
-                <Input id="senderWebsite" value={data.senderWebsite}
-                  onChange={e => updateField("senderWebsite", e.target.value)} placeholder="e.g. www.yourclinic.com.au" />
+                <Label className="text-xs text-muted-foreground">Practice Website</Label>
+                <Input value={data.senderWebsite} readOnly className="bg-muted/50 cursor-default" />
               </div>
               <div>
-                <Label htmlFor="senderAddressLine1" className="text-xs text-muted-foreground">Address Line 1</Label>
-                <Input id="senderAddressLine1" value={data.senderAddressLine1}
-                  onChange={e => updateField("senderAddressLine1", e.target.value)} placeholder="Address line 1" />
+                <Label className="text-xs text-muted-foreground">Address Line 1</Label>
+                <Input value={data.senderAddressLine1} readOnly className="bg-muted/50 cursor-default" />
               </div>
               <div>
-                <Label htmlFor="senderAddressLine2" className="text-xs text-muted-foreground">Address Line 2</Label>
-                <Input id="senderAddressLine2" value={data.senderAddressLine2}
-                  onChange={e => updateField("senderAddressLine2", e.target.value)} placeholder="Address line 2" />
+                <Label className="text-xs text-muted-foreground">Address Line 2</Label>
+                <Input value={data.senderAddressLine2} readOnly className="bg-muted/50 cursor-default" />
               </div>
               <div>
-                <Label htmlFor="senderPhone" className="text-xs text-muted-foreground">Phone</Label>
-                <Input id="senderPhone" value={data.senderPhone}
-                  onChange={e => updateField("senderPhone", e.target.value)} placeholder="Phone number" />
+                <Label className="text-xs text-muted-foreground">Phone</Label>
+                <Input value={data.senderPhone} readOnly className="bg-muted/50 cursor-default" />
               </div>
               <div>
-                <Label htmlFor="senderEmail" className="text-xs text-muted-foreground">Email</Label>
-                <Input id="senderEmail" value={data.senderEmail}
-                  onChange={e => updateField("senderEmail", e.target.value)} placeholder="Email address" />
+                <Label className="text-xs text-muted-foreground">Email</Label>
+                <Input value={data.senderEmail} readOnly className="bg-muted/50 cursor-default" />
               </div>
               <div>
-                <Label htmlFor="senderProviderNumber" className="text-xs text-muted-foreground">Provider Number</Label>
-                <Input id="senderProviderNumber" value={data.senderProviderNumber}
-                  onChange={e => updateField("senderProviderNumber", e.target.value)} placeholder="Provider number" />
+                <Label className="text-xs text-muted-foreground">Provider Number</Label>
+                <Input value={data.senderProviderNumber} readOnly className="bg-muted/50 cursor-default" />
               </div>
 
               {(() => {
@@ -726,22 +717,10 @@ export function ControlPanel() {
                         style={{ backgroundColor: scheme.background, border: `1px solid ${scheme.accent}` }} />
                       <span className="text-sm text-foreground">{schemeNames[schemeKey] ?? schemeKey}</span>
                     </div>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">Edit in Settings → Information Presets</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">Edit in Settings → Practice Locations</p>
                   </div>
                 )
               })()}
-
-              <PresetModal
-                open={presetModalOpen}
-                preset={null}
-                onClose={() => setPresetModalOpen(false)}
-                onSuccess={(newPreset) => {
-                  setPresetModalOpen(false)
-                  setPresets(prev => [...prev, newPreset])
-                  setSelectedPracticeId(newPreset.practice_id)
-                  applyPreset(newPreset)
-                }}
-              />
             </div>}
           </section>
 

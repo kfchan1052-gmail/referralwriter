@@ -1362,13 +1362,45 @@ function SettingsContent() {
   const router = useRouter()
   const tab = searchParams.get("tab")
   const activeTab = tab === "subscription" ? "subscription"
-    : (tab === "presets" || tab === "information-presets") ? "presets"
+    : (tab === "presets" || tab === "information-presets" || tab === "locations") ? "presets"
     : tab === "profile" ? "profile"
     : "user-settings"
 
+  const [headerUser, setHeaderUser] = useState<{
+    salutation: string; firstName: string; lastName: string; accountNo: string; speciality: string
+  } | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      try {
+        await firebaseAuth.authStateReady()
+        const firebaseUser = firebaseAuth.currentUser
+        if (!firebaseUser || cancelled) return
+        const token = await firebaseUser.getIdToken()
+        const res = await fetch(`${API_URL}/api/firebase-auth/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        const data = await res.json()
+        if (data.success && !cancelled) {
+          const u = data.user
+          setHeaderUser({
+            salutation: u.salutation   || "",
+            firstName:  u.first_name   || "",
+            lastName:   u.last_name    || "",
+            accountNo:  u.account_no   || "",
+            speciality: u.speciality   || "",
+          })
+        }
+      } catch { /* ignore */ }
+    }
+    load()
+    return () => { cancelled = true }
+  }, [])
+
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b border-border bg-card">
+      <header className="fixed top-0 left-0 right-0 z-50 border-b border-border bg-card">
         <div className="max-w-2xl mx-auto px-6 py-3 flex items-center gap-4">
           <Button variant="ghost" size="sm" onClick={() => router.push("/")} className="h-7 px-2">
             <ArrowLeft className="mr-1 h-3.5 w-3.5" />
@@ -1387,10 +1419,20 @@ function SettingsContent() {
               <p className="text-xs text-muted-foreground">Settings</p>
             </div>
           </button>
+          {headerUser && (
+            <div className="ml-auto text-right">
+              <p className="text-xs font-medium text-foreground">
+                {[headerUser.salutation, headerUser.firstName, headerUser.lastName].filter(Boolean).join(" ")}
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                {[headerUser.accountNo, headerUser.speciality].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+          )}
         </div>
       </header>
 
-      <div className="max-w-2xl mx-auto px-6 py-8">
+      <div className="max-w-2xl mx-auto px-6 pt-[72px] pb-8">
         <h2 className="text-xl font-semibold text-foreground mb-6">Settings</h2>
 
         <Tabs defaultValue={activeTab}>
