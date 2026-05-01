@@ -83,14 +83,12 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
   const [formattedBodyLines, setFormattedBodyLines] = useState<FWord[][]>([])
   const [fontsReady, setFontsReady] = useState(false)
 
-  // Preload Poppins weights so canvas ctx.font resolves correctly
+  // Wait for all stylesheet fonts (including Google Fonts Poppins) to be fully loaded.
+  // document.fonts.ready resolves after @font-face rules are parsed and font files are
+  // downloaded — unlike document.fonts.load() which resolves immediately if the font
+  // isn't yet declared, causing the canvas to draw with a fallback font.
   useEffect(() => {
-    Promise.all([
-      document.fonts.load("500 11px Poppins"),
-      document.fonts.load("700 11px Poppins"),
-      document.fonts.load("italic 500 11px Poppins"),
-      document.fonts.load("italic 700 11px Poppins"),
-    ]).then(() => setFontsReady(true))
+    document.fonts.ready.then(() => setFontsReady(true))
   }, [])
 
   // Preload signature image - use ref to prevent re-loading same URL
