@@ -10,7 +10,8 @@ const fs = require("fs");
 const multer = require("multer");
 const upload = multer({ dest: "/tmp/" });
 const path = require("path");
-const nodemailer = require("nodemailer");
+//const nodemailer = require("nodemailer");
+const { Resend } = require("resend");
 const Anthropic = require("@anthropic-ai/sdk");
 const bcrypt = require("bcryptjs");
 require("dotenv").config();
@@ -1544,7 +1545,7 @@ firebaseAuthRouter.get("/signature-proxy", requireFirebaseAuth, async (req, res)
 
 // ==================== EMAIL ROUTE ====================
 const emailRouter = express.Router();
-
+/*
 const transporter = nodemailer.createTransport({
   host: process.env.EMAIL_HOST,
   port: parseInt(process.env.EMAIL_PORT),
@@ -1554,8 +1555,15 @@ const transporter = nodemailer.createTransport({
     pass: process.env.EMAIL_PASS,
   },
 });
+*/
 
+const resend = new Resend(process.env.RESEND_API_KEY);
+/*
 emailRouter.post("/send", async (req, res) => {
+
+  console.log("===== EMAIL DEBUG =====");
+console.log("TO:", req.body.to);
+console.log("FULL BODY:", req.body);
   try {
     const { to, cc, subject, html, screenshotAttachments, reply_to } = req.body;
     if (!to) return res.status(400).json({ success: false, error: "Recipient email (to) is required" });
@@ -1594,6 +1602,50 @@ migrateRouter.get("/run", async (req, res) => {
   res.json({ success: true, message: "No pending migrations." });
 });
 
+*/
+
+emailRouter.post("/send", async (req, res) => {
+  try {
+    const { to, subject, html, reply_to } = req.body;
+
+    if (!to) {
+      return res.status(400).json({
+        success: false,
+        error: "Recipient email (to) is required",
+      });
+    }
+
+    console.log("===== RESEND EMAIL DEBUG =====");
+    console.log("TO:", to);
+    console.log("SUBJECT:", subject);
+
+    const response = await resend.emails.send({
+      from: "ReferralWriter <onboarding@resend.dev>", // change later to your domain
+      to,
+      subject: subject || "Referral Letter",
+      html,
+      reply_to,
+    });
+
+    console.log("Resend response:", response);
+
+    res.json({
+      success: true,
+      message: "Email sent via Resend",
+      data: response,
+    });
+
+  } catch (error) {
+    console.error("Resend error:", error);
+
+    res.status(500).json({
+      success: false,
+      error: error.message || "Failed to send email",
+    });
+  }
+});
+
+
 // ==================== MOUNT ROUTERS ====================
 const { router: screenshotsRouter, setupScreenshotWatcher } = require("./routes/screenshots");
 
@@ -1614,7 +1666,7 @@ app.use("/api/email", emailRouter);
 app.use("/api/ai", aiRouter);
 app.use("/api/users", usersRouter);
 app.use("/api/screenshots", screenshotsRouter);
-app.use("/api/migrate", migrateRouter);
+//app.use("/api/migrate", migrateRouter);
 app.use("/api/firebase-auth", firebaseAuthRouter);
 
 // Error handling

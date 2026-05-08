@@ -498,18 +498,87 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
 
     if (data.footerStyle === "detailed") {
       ctx.textAlign = "left"
-      ctx.fillText(`${data.senderClinicName} | ${data.senderPhone} | ${data.senderEmail}`, PADDING, footerY + 20)
-      ctx.textAlign = "right"
-      ctx.fillText(`Page ${pageNum} of ${totalPages}`, A4_WIDTH_PX - PADDING, footerY + 20)
-    } else if (data.footerStyle === "compact") {
+
+      
+      
+      const contactEmail = data.senderEmail || "contact@referralwriter.ai";
+// First line (existing)
+ctx.font = "11px Poppins";
+ctx.fillStyle = "#ffffff";
+
+ctx.textAlign = "left";
+
+ctx.fillText(
+  `${data.senderClinicName} | ${data.senderPhone} | ${contactEmail}`,
+  PADDING,
+  footerY + 20
+);
+
+// Page number (right aligned)
+ctx.textAlign = "right";
+
+ctx.fillText(
+  `Page ${pageNum} of ${totalPages}`,
+  A4_WIDTH_PX - PADDING,
+  footerY + 20
+);
+
+// Second line (NEW)
+ctx.textAlign = "left";
+
+ctx.font = "10px Poppins";
+ctx.fillStyle = "#ffffff";
+
+ctx.fillText(
+  `Generated via ReferralWriter AI | Contact: ${contactEmail}`,
+  PADDING,
+  footerY + 10
+);
+    } 
+    
+    else if (data.footerStyle === "compact") {
       ctx.textAlign = "center"
       ctx.fillText(`Page ${pageNum} of ${totalPages}`, A4_WIDTH_PX / 2, footerY + 20)
-    } else {
-      ctx.textAlign = "left"
-      ctx.fillText(data.senderClinicName, PADDING, footerY + 20)
-      ctx.textAlign = "right"
-      ctx.fillText(`Page ${pageNum} of ${totalPages}`, A4_WIDTH_PX - PADDING, footerY + 20)
-    }
+    } 
+    
+    else {
+  const contactEmail =
+    data.senderEmail || "contact@referralwriter.ai";
+
+  // First line
+  ctx.font = "11px Poppins";
+  ctx.fillStyle = "#ffffff";
+
+  ctx.textAlign = "left";
+
+  ctx.fillText(
+    `${data.senderClinicName}`,
+    PADDING,
+    footerY + 18
+  );
+
+  ctx.textAlign = "right";
+
+  ctx.fillText(
+    `Page ${pageNum} of ${totalPages}`,
+    A4_WIDTH_PX - PADDING,
+    footerY + 18
+  );
+
+  // Second line
+  ctx.textAlign = "left";
+
+  ctx.font = "500 9px Poppins";
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+
+  ctx.fillText(
+    `Generated via ReferralWriter AI | Contact: ${contactEmail}`,
+    PADDING,
+    footerY + 32
+  );
+}
+
+
 
     ctx.textAlign = "left"
   }
