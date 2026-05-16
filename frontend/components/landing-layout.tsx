@@ -13,7 +13,7 @@ export function LandingLayout({ children }: { children: ReactNode }) {
             <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[#0d9488]">
               <span className="text-sm font-bold text-white">R</span>
             </div>
-            <span className="font-bold text-[#1e293b]">ReferralWriter AI</span>
+            <span className="font-bold text-[#1e293b]">ReferralWriter BI</span>
           </Link>
 
           {/* Centre: Nav links (hidden on mobile) */}
@@ -32,8 +32,14 @@ export function LandingLayout({ children }: { children: ReactNode }) {
             </Link>
           </div>
 
-          {/* Right: Sign In (hidden on mobile) + Hamburger (mobile only) */}
+          {/* Right: Sign Up + Sign In (hidden on mobile) + Hamburger (mobile only) */}
           <div className="flex items-center gap-3">
+            <Link
+              href="/signup"
+              className="hidden md:block px-4 py-2 rounded-lg border border-[#0d9488] text-[#0d9488] text-sm font-semibold hover:bg-[#0d9488] hover:text-white transition-colors"
+            >
+              Sign Up
+            </Link>
             <Link
               href="/firebase-login"
               className="hidden md:block px-4 py-2 rounded-lg bg-[#0d9488] text-white text-sm font-semibold hover:bg-[#0b7c72] transition-colors"
@@ -59,9 +65,9 @@ export function LandingLayout({ children }: { children: ReactNode }) {
             <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[#0d9488]">
               <span className="text-sm font-bold text-white">R</span>
             </div>
-            <span className="font-bold text-[#1e293b]">ReferralWriter AI</span>
+            <span className="font-bold text-[#1e293b]">ReferralWriter BI</span>
           </Link>
-          <p className="text-sm text-[#64748b]">© 2026 ReferralWriter AI. All rights reserved.</p>
+          <p className="text-sm text-[#64748b]">© 2026 ReferralWriter BI. All rights reserved.</p>
         </div>
       </footer>
     </div>

@@ -291,7 +291,9 @@ searchRouter.get("/quick", async (req, res) => {
                p.speciality, 'practitioner' as type
         FROM practitioner p
         JOIN contact_details c ON c.prac_id = p.prac_id
-        WHERE (p.first_name ILIKE $1 OR p.last_name ILIKE $1 OR p.speciality ILIKE $1)
+        WHERE ((p.first_name || ' ' || p.last_name) ILIKE $1
+            OR p.last_name ILIKE $1
+            OR p.speciality ILIKE $1)
           AND (c.is_searchable = true OR c.firebase_uid IS NULL)
           ${excludeClause}
         LIMIT $2
@@ -517,12 +519,12 @@ usersRouter.post("/:id/approve", requireFirebaseAuth, async (req, res) => {
       await transporter.sendMail({
         from: process.env.EMAIL_FROM,
         to: user.email,
-        subject: "ReferralWriter AI — Account Approved",
+        subject: "ReferralWriter BI — Account Approved",
         html: `<p>Dear ${user.salutation || ""} ${user.first_name} ${user.last_name},</p>
-               <p>Your ReferralWriter AI account has been approved. You can now log in at:</p>
-               <p><a href="https://referralwriter-api-production.up.railway.app">ReferralWriter AI</a></p>
+               <p>Your ReferralWriter BI account has been approved. You can now log in at:</p>
+               <p><a href="https://referralwriter-api-production.up.railway.app">ReferralWriter BI</a></p>
                <p>Your username is: <strong>${user.username}</strong></p>
-               <p>Regards,<br/>ReferralWriter AI</p>`
+               <p>Regards,<br/>ReferralWriter BI</p>`
       })
     } catch (e) { console.error("Approval email failed:", e.message) }
   }
@@ -538,11 +540,11 @@ usersRouter.post("/:id/reject", requireFirebaseAuth, async (req, res) => {
       await transporter.sendMail({
         from: process.env.EMAIL_FROM,
         to: user.email,
-        subject: "ReferralWriter AI — Account Request Update",
+        subject: "ReferralWriter BI — Account Request Update",
         html: `<p>Dear ${user.salutation || ""} ${user.first_name} ${user.last_name},</p>
-               <p>Unfortunately your ReferralWriter AI account request has not been approved at this time.</p>
+               <p>Unfortunately your ReferralWriter BI account request has not been approved at this time.</p>
                <p>Please contact your clinic administrator for further information.</p>
-               <p>Regards,<br/>ReferralWriter AI</p>`
+               <p>Regards,<br/>ReferralWriter BI</p>`
       })
     } catch (e) { console.error("Rejection email failed:", e.message) }
   }
@@ -756,6 +758,8 @@ async function runSchemaMigrations() {
     ALTER TABLE firebase_users
     ADD COLUMN IF NOT EXISTS onboarding_complete BOOLEAN NOT NULL DEFAULT false
   `);
+  // profile_photo: Firebase Storage URL for the user's profile picture
+  await db.query(`ALTER TABLE firebase_users ADD COLUMN IF NOT EXISTS profile_photo TEXT`);
 
   // ── contact_details additions ────────────────────────────────────────────
   // preset_name: user-defined label for this location (e.g. "Main Clinic")
@@ -1512,6 +1516,23 @@ firebaseAuthRouter.post("/signature", requireFirebaseAuth, async (req, res) => {
     await db.query(
       "UPDATE firebase_users SET signature_image = $1 WHERE firebase_uid = $2",
       [signature_image, req.user.firebase_uid]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// POST /api/firebase-auth/profile-photo — save profile photo URL for firebase user (requires Firebase token)
+firebaseAuthRouter.post("/profile-photo", requireFirebaseAuth, async (req, res) => {
+  const { profile_photo } = req.body;
+  if (!profile_photo || !profile_photo.startsWith("https://")) {
+    return res.status(400).json({ success: false, error: "Invalid photo URL." });
+  }
+  try {
+    await db.query(
+      "UPDATE firebase_users SET profile_photo = $1 WHERE firebase_uid = $2",
+      [profile_photo, req.user.firebase_uid]
     );
     res.json({ success: true });
   } catch (error) {

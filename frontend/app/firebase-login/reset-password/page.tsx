@@ -58,7 +58,7 @@ export default function ResetPasswordPage() {
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/20 backdrop-blur-sm border border-white/30">
             <span className="text-lg font-bold text-white">R</span>
           </div>
-          <span className="text-white font-semibold text-lg tracking-tight">ReferralWriter AI</span>
+          <span className="text-white font-semibold text-lg tracking-tight">ReferralWriter BI</span>
         </div>
 
         <div className="relative z-10 space-y-3">
@@ -72,7 +72,7 @@ export default function ResetPasswordPage() {
         </div>
 
         <div className="relative z-10">
-          <p className="text-teal-200/60 text-xs">© 2026 ReferralWriter AI · Built for Australian clinicians</p>
+          <p className="text-teal-200/60 text-xs">© 2026 ReferralWriter BI · Built for Australian clinicians</p>
         </div>
       </div>
 
@@ -85,7 +85,7 @@ export default function ResetPasswordPage() {
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-teal-600">
               <span className="text-xl font-bold text-white">R</span>
             </div>
-            <h1 className="text-lg font-semibold text-slate-800">ReferralWriter AI</h1>
+            <h1 className="text-lg font-semibold text-slate-800">ReferralWriter BI</h1>
           </div>
 
           {sent ? (

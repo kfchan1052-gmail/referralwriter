@@ -131,7 +131,7 @@ export default function OnboardingPage() {
           <span className="text-sm font-bold text-primary-foreground">R</span>
         </div>
         <div>
-          <h1 className="text-sm font-semibold text-foreground">ReferralWriter AI</h1>
+          <h1 className="text-sm font-semibold text-foreground">ReferralWriter BI</h1>
         </div>
       </header>
 

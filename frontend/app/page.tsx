@@ -27,7 +27,9 @@ export default function Home() {
       if (!firebaseUser) {
         setUser(null)
         setChecking(false)
-        router.push("/firebase-login")
+        setUser(null)
+        setChecking(false)
+        router.push("/landing")
         return
       }
 
@@ -108,13 +110,22 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
             <span className="text-sm font-bold text-primary-foreground">R</span>
           </div>
           <div>
-            <h1 className="text-sm font-semibold text-foreground">ReferralWriter AI</h1>
+            <h1 className="text-sm font-semibold text-foreground">ReferralWriter BI</h1>
             <p className="text-xs text-muted-foreground">Medical Referral Letter Generator</p>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
+            <div className="h-8 w-8 rounded-full overflow-hidden bg-primary/20 flex items-center justify-center flex-shrink-0">
+              {user.profile_photo ? (
+                <img src={user.profile_photo} alt="Profile" className="h-full w-full object-cover" />
+              ) : (
+                <span className="text-xs font-semibold text-primary select-none">
+                  {[user.first_name?.[0], user.last_name?.[0]].filter(Boolean).join("").toUpperCase() || "?"}
+                </span>
+              )}
+            </div>
             <div className="text-right">
               <p className="text-xs font-medium text-foreground">
                 {[user.salutation, user.first_name, user.last_name].filter(Boolean).join(" ") || user.username}

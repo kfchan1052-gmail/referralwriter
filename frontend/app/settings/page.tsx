@@ -1,7 +1,7 @@
 "use client"
 
 import { useSearchParams, useRouter } from "next/navigation"
-import { Suspense, useState, useEffect, useCallback } from "react"
+import { Suspense, useState, useEffect, useCallback, useRef } from "react"
 import {
   reauthenticateWithCredential,
   EmailAuthProvider,
@@ -25,7 +25,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { ArrowLeft, User, CreditCard, ChevronDown, ChevronUp, Eye, EyeOff, MapPin, Pencil, Check, Trash2, Info, ExternalLink, Camera } from "lucide-react"
+import { ArrowLeft, User, CreditCard, ChevronDown, ChevronUp, Eye, EyeOff, MapPin, Pencil, Check, Trash2, Info, ExternalLink, Camera, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { API_URL } from "@/lib/config"
 import { PresetModal } from "@/components/preset-modal"
@@ -33,6 +33,7 @@ import { type LocationPreset, fetchPresets, presetAddress, presetLabel } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SignaturePad } from "@/components/signature-pad"
 import { uploadSignatureToStorage } from "@/lib/upload-signature"
+import { uploadProfilePhoto } from "@/lib/upload-profile-photo"
 
 const SALUTATIONS = ["Dr", "Mr", "Mrs", "Ms", "Prof", "A/Prof"]
 
@@ -98,8 +99,13 @@ function PasswordInput({ id, value, onChange, placeholder, onEnter }: {
 
 // ── Profile Tab ───────────────────────────────────────────────────────────────
 function ProfileTab() {
+  const searchParams = useSearchParams()
   const [loading, setLoading]           = useState(true)
   const [editingInfo, setEditingInfo]   = useState(false)
+
+  useEffect(() => {
+    if (searchParams.get("edit") === "true") setEditingInfo(true)
+  }, [searchParams])
 
   const [salutation, setSalutation]     = useState("")
   const [firstName, setFirstName]       = useState("")
@@ -1040,6 +1046,10 @@ function PublicPageTab() {
   const [showSpeciality, setShowSpeciality]     = useState(true)
   const [showAhpra, setShowAhpra]               = useState(false)
 
+  const [profilePhoto, setProfilePhoto]     = useState("")
+  const [uploadingPhoto, setUploadingPhoto] = useState(false)
+  const photoInputRef = useRef<HTMLInputElement>(null)
+
   const [locations, setLocations]     = useState<LocationPreset[]>([])
   const [locToggles, setLocToggles]   = useState<Record<number, LocToggle>>({})
 
@@ -1078,6 +1088,7 @@ function PublicPageTab() {
           setSpeciality(u.speciality      || "")
           setAhpraNumber(u.ahpra_number   || "")
           setProviderNumber(u.provider_number || "")
+          setProfilePhoto(u.profile_photo || "")
         }
         if (!cancelled) {
           setLocations(presets)
@@ -1092,6 +1103,26 @@ function PublicPageTab() {
     load()
     return () => { cancelled = true }
   }, [])
+
+  async function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    e.target.value = ""
+    setUploadingPhoto(true)
+    try {
+      const url = await uploadProfilePhoto(file)
+      await fetchWithAuth(`${API_URL}/api/firebase-auth/profile-photo`, {
+        method: "POST",
+        body: JSON.stringify({ profile_photo: url }),
+      })
+      setProfilePhoto(url)
+      toast.success("Profile photo updated.")
+    } catch {
+      toast.error("Failed to upload photo. Please try again.")
+    } finally {
+      setUploadingPhoto(false)
+    }
+  }
 
   const slug = [firstName, lastName].filter(Boolean).join("").toLowerCase().replace(/\s+/g, "")
   const publicUrl = `www.referralwriterai.com.au/dr${slug}${accountNo.toLowerCase()}`
@@ -1139,17 +1170,34 @@ function PublicPageTab() {
           <div className="rounded-lg border border-border bg-card p-4 flex flex-col gap-3">
             <Label className="text-xs font-medium">Profile Picture</Label>
             <div className="flex items-center gap-4">
-              <div className="relative flex-shrink-0">
-                <div className="h-16 w-16 rounded-full bg-primary flex items-center justify-center">
-                  <span className="text-xl font-bold text-primary-foreground">{initials}</span>
+              <div
+                className="relative flex-shrink-0 cursor-pointer"
+                onClick={() => photoInputRef.current?.click()}
+              >
+                <div className="h-16 w-16 rounded-full bg-primary flex items-center justify-center overflow-hidden">
+                  {profilePhoto
+                    ? <img src={profilePhoto} alt="Profile" className="h-full w-full object-cover" />
+                    : <span className="text-xl font-bold text-primary-foreground">{initials}</span>
+                  }
                 </div>
                 <button
                   type="button"
                   className="absolute bottom-0 right-0 h-6 w-6 rounded-full bg-card border border-border flex items-center justify-center hover:bg-muted transition-colors"
                   title="Upload photo"
+                  onClick={e => { e.stopPropagation(); photoInputRef.current?.click() }}
                 >
-                  <Camera className="h-3 w-3 text-muted-foreground" />
+                  {uploadingPhoto
+                    ? <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
+                    : <Camera className="h-3 w-3 text-muted-foreground" />
+                  }
                 </button>
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={handlePhotoChange}
+                />
               </div>
               <p className="text-xs text-muted-foreground">
                 Upload a professional photo to display on your public page.
@@ -1415,7 +1463,7 @@ function SettingsContent() {
               <span className="text-sm font-bold text-primary-foreground">R</span>
             </div>
             <div className="text-left">
-              <h1 className="text-sm font-semibold text-foreground">ReferralWriter AI</h1>
+              <h1 className="text-sm font-semibold text-foreground">ReferralWriter BI</h1>
               <p className="text-xs text-muted-foreground">Settings</p>
             </div>
           </button>

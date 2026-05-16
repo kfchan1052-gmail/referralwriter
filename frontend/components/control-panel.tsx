@@ -95,6 +95,7 @@ export function ControlPanel() {
   const [openRecipient, setOpenRecipient]             = useState(false)
   const [openPatient, setOpenPatient]                 = useState(false)
   const [savedSignatureDataUrl, setSavedSignatureDataUrl] = useState<string>("")
+  const [profilePhoto, setProfilePhoto] = useState<string>("")
   const [isPolishingBody, setIsPolishingBody] = useState(false)
 
   const recognitionRef = useRef<SpeechRecognition | null>(null)
@@ -142,6 +143,7 @@ export function ControlPanel() {
           updateField("senderSpeciality",     u.speciality       || "")
           updateField("senderAhpraNumber",    u.ahpra_number     || "")
           updateField("senderProviderNumber", u.provider_number  || "")
+          if (u.profile_photo) setProfilePhoto(u.profile_photo)
           if (u.signature_image) {
             setSavedSignatureDataUrl(u.signature_image)
             // Proxy through backend to get a data URL — Firebase Storage URLs fail
@@ -510,7 +512,7 @@ export function ControlPanel() {
             <button className="w-full flex items-center justify-between py-0.5" onClick={() => setOpenSender(o => !o)}>
               <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">User Info</Label>
               <div className="flex items-center gap-1">
-                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => { e.stopPropagation(); router.push("/settings?tab=profile") }}>
+                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => { e.stopPropagation(); router.push("/settings?tab=profile&edit=true") }}>
                   <Pencil className="mr-1 h-3 w-3" />
                   <span className="text-xs">Edit Info</span>
                 </Button>
@@ -518,7 +520,16 @@ export function ControlPanel() {
               </div>
             </button>
             {!openSender && (
-              <button className="w-full text-left mt-0.5" onClick={() => setOpenSender(true)}>
+              <button className="w-full text-left mt-0.5 flex items-center gap-2" onClick={() => setOpenSender(true)}>
+                <div className="h-7 w-7 rounded-full overflow-hidden bg-primary/20 flex items-center justify-center flex-shrink-0">
+                  {profilePhoto ? (
+                    <img src={profilePhoto} alt="Profile" className="h-full w-full object-cover" />
+                  ) : (
+                    <span className="text-[10px] font-semibold text-primary select-none">
+                      {[data.senderFirstName?.[0], data.senderLastName?.[0]].filter(Boolean).join("").toUpperCase() || "?"}
+                    </span>
+                  )}
+                </div>
                 <p className="text-sm font-medium text-foreground leading-snug">
                   {[data.senderSalutation, data.senderFirstName, data.senderLastName].filter(Boolean).join(" ")}
                   {data.senderPostNominals ? ` ${data.senderPostNominals}` : ""}
@@ -1203,7 +1214,7 @@ export function ControlPanel() {
                   onSelect={updateActiveFormats}
                   onKeyUp={updateActiveFormats}
                   className="min-h-[280px] p-3 text-sm focus:outline-none leading-relaxed"
-                  style={{ fontFamily: "'Georgia', serif" }}
+                  style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 300 }}
                 />
                 {(!data.body || data.body.replace(/<[^>]+>/g, "").trim() === "") && (
                   <p className="absolute top-3 left-3 text-sm text-muted-foreground pointer-events-none select-none">

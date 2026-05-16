@@ -16,6 +16,7 @@ export interface User {
   provider_number: string
   ahpra_number: string
   signature_image?: string
+  profile_photo?: string
   onboarding_complete?: boolean
   practitioner_id?: number | null
 }

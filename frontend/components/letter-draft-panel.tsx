@@ -230,11 +230,8 @@ export const LetterDraftPanel = forwardRef<LetterDraftPanelRef>(function LetterD
 }
 
 
-    allLines.push("")
     if (data.signatureImage) {
       allLines.push("SIGIMG:")
-      allLines.push("")
-      allLines.push("")
     }
     if (senderFullName) {
       const specialitySuffix = data.senderSpeciality ? ` (${data.senderSpeciality})` : ""
@@ -530,7 +527,7 @@ ctx.font = "10px Poppins";
 ctx.fillStyle = "#ffffff";
 
 ctx.fillText(
-  `Generated via ReferralWriter AI | Contact: ${contactEmail}`,
+  `Generated via ReferralWriter BI | Contact: ${contactEmail}`,
   PADDING,
   footerY + 10
 );
@@ -572,7 +569,7 @@ ctx.fillText(
   ctx.fillStyle = "rgba(255,255,255,0.85)";
 
   ctx.fillText(
-    `Generated via ReferralWriter AI | Contact: ${contactEmail}`,
+    `Generated via ReferralWriter BI | Contact: ${contactEmail}`,
     PADDING,
     footerY + 32
   );

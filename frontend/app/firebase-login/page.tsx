@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, Suspense } from "react"
+import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
   signInWithEmailAndPassword,
@@ -174,9 +175,9 @@ function SignInPanel({ onSwitch }: { onSwitch: () => void }) {
       <div className="border-t border-slate-100 pt-5 text-center">
         <p className="text-sm text-slate-500">
           Don&apos;t have an account?{" "}
-          <button onClick={onSwitch} className="text-teal-600 hover:text-teal-700 font-semibold transition-colors">
+          <a href="/signup" className="text-teal-600 hover:text-teal-700 font-semibold transition-colors">
             Sign up
-          </button>
+          </a>
         </p>
       </div>
     </div>
@@ -332,9 +333,9 @@ function SignUpPanel({ onSwitch }: { onSwitch: () => void }) {
       <div className="border-t border-slate-100 pt-5 text-center">
         <p className="text-sm text-slate-500">
           Already have an account?{" "}
-          <button onClick={onSwitch} className="text-teal-600 hover:text-teal-700 font-semibold transition-colors">
+          <a href="/firebase-login" className="text-teal-600 hover:text-teal-700 font-semibold transition-colors">
             Sign in
-          </button>
+          </a>
         </p>
       </div>
     </div>
@@ -367,12 +368,12 @@ export default function FirebaseLoginPage() {
         <div className="absolute top-[-80px] right-[-80px] w-[320px] h-[320px] rounded-full bg-white/5" />
         <div className="absolute bottom-[-60px] left-[-60px] w-[240px] h-[240px] rounded-full bg-white/5" />
 
-        <div className="relative z-10 flex items-center gap-3">
+        <Link href="/" className="relative z-10 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/20 backdrop-blur-sm border border-white/30">
             <span className="text-lg font-bold text-white">R</span>
           </div>
-          <span className="text-white font-semibold text-lg tracking-tight">ReferralWriter AI</span>
-        </div>
+          <span className="text-white font-semibold text-lg tracking-tight">ReferralWriter BI</span>
+        </Link>
 
         <div className="relative z-10 space-y-6">
           <div className="space-y-3">
@@ -396,7 +397,7 @@ export default function FirebaseLoginPage() {
         </div>
 
         <div className="relative z-10">
-          <p className="text-teal-200/60 text-xs">© 2026 ReferralWriter AI · Built for Australian clinicians</p>
+          <p className="text-teal-200/60 text-xs">© 2026 ReferralWriter BI · Built for Australian clinicians</p>
         </div>
       </div>
 
@@ -405,12 +406,12 @@ export default function FirebaseLoginPage() {
         <div className="w-full max-w-md py-8">
 
           {/* Mobile logo */}
-          <div className="flex lg:hidden flex-col items-center gap-2 mb-6">
+          <Link href="/" className="flex lg:hidden flex-col items-center gap-2 mb-6">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-teal-600">
               <span className="text-xl font-bold text-white">R</span>
             </div>
-            <h1 className="text-lg font-semibold text-slate-800">ReferralWriter AI</h1>
-          </div>
+            <h1 className="text-lg font-semibold text-slate-800">ReferralWriter BI</h1>
+          </Link>
 
           <Suspense>
             <DeletedBanner />

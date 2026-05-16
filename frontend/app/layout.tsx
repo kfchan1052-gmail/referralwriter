@@ -6,7 +6,7 @@ import { Toaster } from "@/components/ui/sonner"
 const inter = Inter({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: "ReferralWriter AI",
+  title: "ReferralWriter BI",
   description: "Medical Referral Letter Generator",
 }
 

@@ -106,6 +106,8 @@ export const EmailLetterPanel = forwardRef<EmailLetterPanelRef, { screenshotAtta
   const senderName = [data.senderSalutation, data.senderFirstName, data.senderLastName].filter(Boolean).join(" ")
   const fromDisplay = senderName && from ? `${senderName} <${from}>` : from || senderName || "—"
   const letterFilename = subject ? `${subject.slice(0, 60)}.pdf` : "Letter.pdf"
+  const d = new Date()
+  const todayStamp = `${String(d.getDate()).padStart(2, "0")} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()]} ${d.getFullYear()}`
 
   return (
     <div className="bg-card text-xs divide-y divide-border/50">
@@ -155,6 +157,7 @@ export const EmailLetterPanel = forwardRef<EmailLetterPanelRef, { screenshotAtta
         <div className="flex items-center gap-1.5 text-foreground/70">
           <Paperclip className="h-3 w-3 flex-shrink-0 text-primary" />
           <span className="truncate">{letterFilename}</span>
+          <span className="text-[10px] text-muted-foreground flex-shrink-0">{todayStamp}</span>
         </div>
 
         {attachments.map((file, index) => (
