@@ -401,6 +401,24 @@ created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 - `NODE_ENV=production` should be set on Railway; no longer affects cookie config (sessions removed) but may affect other behaviour
 - Railway may pause free-tier projects when usage limits are exceeded — check billing dashboard
 
+## Recent Changes (as of 18/5/2026)
+
+- **Multi-step signup flow** — new pages under `frontend/app/signup/`:
+  - `page.tsx` — Step 1: "Tell us about yourself" (salutation, first/last name, post nominals, speciality, AHPRA). Form validation, sessionStorage persistence, speciality alias map, calls `POST /api/search/recommend` on Continue.
+  - `step2/page.tsx` — Step 2: "Are you any of these healthcare professionals?" Displays up to 4 matched practitioner cards from DB. Card selection activates "Yes, this is me — Claim this profile" button → navigates to Step 3.
+  - `step3/page.tsx` — Step 3: "Create your account" (email, password, confirm password). Static UI only — logic TBD.
+  - `dispute/page.tsx` — Dispute Health Profile Ownership form. Static UI only — logic TBD.
+- **Sign Up button** added to landing page navbar — links to `/signup`
+- **Speciality alias map** (`SPECIALITY_ALIASES`) — translates dropdown values (e.g. "Cardiology") to DB-stored practitioner terms (e.g. "Cardiologist") before search. 21 specialties covered.
+- **PDF attachment in email** — `generatePdfBase64()` added to `LetterDraftPanelRef`; email send now attaches the letter as a PDF. Express body size limit increased to 25mb in `server.js`.
+- **PDF/email filename** now includes patient name + letter date: `PatientName_referral_letter_DD-MM-YYYY.pdf`
+- **Signature race condition fixed** — removed `if (!cancelled)` guard from `updateField("signatureImage")` in `control-panel.tsx`; removed raw Firebase Storage URL initialization from `LetterProvider` to prevent CORS failures.
+- **"Edit Info" button** in control panel now navigates to `/settings?tab=profile&edit=true` — Profile tab opens directly in edit mode.
+- **Google Places autocomplete** on Address Line 1 in preset modal now also auto-fills Suburb, State, and Postcode fields.
+- **`POST /api/search/recommend`** — SELECT query expanded to return full practitioner and practice details (salutation, post_nominals, ahpra_no, street_no, street_name, street_type, suburb, state, post_code, phone_no, practitioner_email, practice_name).
+
+---
+
 ## Recent Changes (as of 30/4/2026)
 
 - **Thumbnails panel width reduced**: Right-side thumbnails panel reduced from `w-[180px]` to `w-[135px]` (75% of original) in `app/page.tsx`.
