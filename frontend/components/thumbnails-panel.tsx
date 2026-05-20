@@ -67,8 +67,23 @@ export function ThumbnailsPanel({ letterDraftRef, emailPanelRef }: ThumbnailsPan
         pdf.addImage(imgData, "PNG", 0, 0, 210, 297)
       }
 
-      const patientName = data.patientName || "referral"
-      pdf.save(`${patientName.replace(/\s+/g, "_")}_referral_letter.pdf`)
+      const ns = (s: string) => (s || "").replace(/\s+/g, "")
+      const senderPart = ns((data.senderFirstName || "") + (data.senderLastName || ""))
+      const recipientPart = ns((data.recipientFirstName || "") + (data.recipientLastName || ""))
+      const ccParts = [
+        ns((data.cc1FirstName || "") + (data.cc1LastName || "")),
+        ns((data.cc2FirstName || "") + (data.cc2LastName || "")),
+        ns((data.cc3FirstName || "") + (data.cc3LastName || "")),
+        ns((data.cc4FirstName || "") + (data.cc4LastName || "")),
+      ].filter(Boolean)
+      const datePart = (() => {
+        if (!data.date) return ""
+        const d = new Date(data.date)
+        if (isNaN(d.getTime())) return ""
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+      })()
+      const filename = ["Referral", senderPart, recipientPart, ...ccParts, datePart].filter(Boolean).join("_") + ".pdf"
+      pdf.save(filename)
     } catch (error) {
       console.error("Error exporting PDF:", error)
     } finally {

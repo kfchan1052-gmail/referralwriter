@@ -18,22 +18,27 @@ import { Separator } from "@/components/ui/separator"
 import { AlertCircle, ArrowRight, Check, Eye, EyeOff, Loader2 } from "lucide-react"
 import { API_URL } from "@/lib/config"
 
-function ProgressDots({ step, total }: { step: number; total: number }) {
+function ProgressDots({ step, total, routes }: { step: number; total: number; routes?: string[] }) {
+  const router = useRouter()
   return (
     <div className="flex flex-col items-center gap-2 pt-4">
       <div className="flex items-center justify-center gap-2">
-        {Array.from({ length: total }, (_, i) => i + 1).map((n) => (
-          <span key={n} className="flex items-center gap-2">
-            <span
-              className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium ${
-                n < step ? "bg-primary text-primary-foreground" : n === step ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-              }`}
-            >
-              {n < step ? <Check className="h-3.5 w-3.5" /> : n}
+        {Array.from({ length: total }, (_, i) => i + 1).map((n) => {
+          const route = n < step ? routes?.[n - 1] : undefined
+          return (
+            <span key={n} className="flex items-center gap-2">
+              <span
+                className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium ${
+                  n < step ? "bg-primary text-primary-foreground" : n === step ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                } ${route ? "cursor-pointer hover:opacity-75 transition-opacity" : ""}`}
+                onClick={() => route && router.push(route)}
+              >
+                {n < step ? <Check className="h-3.5 w-3.5" /> : n}
+              </span>
+              {n < total && <span className={`h-1 w-5 rounded ${n < step ? "bg-primary" : "bg-muted"}`} />}
             </span>
-            {n < total && <span className={`h-1 w-5 rounded ${n < step ? "bg-primary" : "bg-muted"}`} />}
-          </span>
-        ))}
+          )
+        })}
       </div>
       <p className="text-xs text-muted-foreground">Step {step} of {total}</p>
     </div>
@@ -58,10 +63,14 @@ export default function SignupAccountPage() {
   const [showConfirm, setShowConfirm] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
+  const [emailTaken, setEmailTaken] = useState(false)
+  const [signupName, setSignupName] = useState({ salutation: "", firstName: "", lastName: "" })
 
   useEffect(() => {
     const raw = sessionStorage.getItem("signupData")
-    if (!raw) router.push("/signup")
+    if (!raw) { router.push("/signup"); return }
+    const data = JSON.parse(raw)
+    setSignupName({ salutation: data.salutation || "", firstName: data.firstName || "", lastName: data.lastName || "" })
   }, [router])
 
   async function handleSubmit(e: React.FormEvent) {
@@ -120,6 +129,7 @@ export default function SignupAccountPage() {
         try { await deleteUser(firebaseUser) } catch { /* best effort */ }
       }
       const authErr = err as AuthError
+      if (authErr.code === "auth/email-already-in-use") setEmailTaken(true)
       setError(firebaseErrorMessage(authErr.code || ""))
     } finally {
       setLoading(false)
@@ -144,14 +154,30 @@ export default function SignupAccountPage() {
           <CardHeader className="text-center">
             <CardTitle className="text-2xl">Create your account</CardTitle>
             <CardDescription>Set up your login credentials to complete registration</CardDescription>
-            <ProgressDots step={3} total={7} />
+            <ProgressDots step={3} total={7} routes={["/signup", "/signup/match"]} />
           </CardHeader>
           <CardContent>
+            <div className="rounded-lg bg-muted/50 border border-border px-4 py-3 mb-4">
+              <div className="flex gap-6">
+                <div>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-0.5">Salutation</p>
+                  <p className="text-sm font-medium">{signupName.salutation || "—"}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-0.5">First Name</p>
+                  <p className="text-sm font-medium">{signupName.firstName || "—"}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-0.5">Last Name</p>
+                  <p className="text-sm font-medium">{signupName.lastName || "—"}</p>
+                </div>
+              </div>
+            </div>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <Label htmlFor="email">Email Address</Label>
                 <Input id="email" type="email" value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => { setEmail(e.target.value); setEmailTaken(false) }}
                   placeholder="you@example.com" required />
                 <p className="text-xs text-muted-foreground mt-1">This will be your login email</p>
               </div>
@@ -190,7 +216,7 @@ export default function SignupAccountPage() {
               )}
 
               <div className="pt-4">
-                <Button type="submit" className="w-full gap-2" disabled={loading}>
+                <Button type="submit" className="w-full gap-2" disabled={loading || emailTaken}>
                   {loading
                     ? <><Loader2 className="h-4 w-4 animate-spin" />Creating account...</>
                     : <>Create Account <ArrowRight className="h-4 w-4" /></>}

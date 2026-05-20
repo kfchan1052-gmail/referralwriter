@@ -12,21 +12,22 @@ const specialtyGroups: SpecialtyGroup[] = [
   {
     group: "",
     items: [
-      { name: "Cardiologist", synonyms: [] },
-      { name: "Dentist", synonyms: [] },
-      { name: "Dentist / Medical Doctor", synonyms: [] },
-      { name: "Dermatologist", synonyms: [] },
-      { name: "Endodontist", synonyms: [] },
-      { name: "General Practitioner", synonyms: [] },
-      { name: "Haematologist", synonyms: [] },
-      { name: "Oral & Maxillofacial Surgeon", synonyms: [] },
-      { name: "Oral Health Therapist", synonyms: [] },
-      { name: "Orthodontist", synonyms: [] },
-      { name: "Orthopaedic Surgeon", synonyms: [] },
-      { name: "Otolaryngologist", synonyms: [] },
-      { name: "Periodontist", synonyms: [] },
-      { name: "Physiotherapist", synonyms: [] },
-      { name: "Respiratory & Sleep Physician", synonyms: [] },
+      { name: "Cardiology",           synonyms: ["Cardiologist", "Cardiology"] },
+      { name: "Dermatology",          synonyms: ["Dermatologist", "Dermatology"] },
+      { name: "Endodontics",          synonyms: ["Endodontist", "Endodontics"] },
+      { name: "General Dentistry",    synonyms: ["Dentist", "Dentistry", "Dental", "Dentist / Medical Doctor", "General Dentistry"] },
+      { name: "General Practice",     synonyms: ["General Practitioner", "GP", "General Practice"] },
+      { name: "Neurology",            synonyms: ["Neurologist", "Neurology"] },
+      { name: "Oncology",             synonyms: ["Oncologist", "Oncology"] },
+      { name: "Ophthalmology",        synonyms: ["Ophthalmologist", "Ophthalmology"] },
+      { name: "Optometry",            synonyms: ["Optometrist", "Optometry"] },
+      { name: "Oral Surgery",         synonyms: ["Oral Surgeon", "Oral Surgery"] },
+      { name: "Orthodontics",         synonyms: ["Orthodontist", "Orthodontics"] },
+      { name: "Orthopaedics",         synonyms: ["Orthopaedic Surgeon", "Orthopaedics"] },
+      { name: "Paediatric Dentistry", synonyms: ["Paediatric Dentist", "Paediatric Dentistry"] },
+      { name: "Periodontics",         synonyms: ["Periodontist", "Periodontics"] },
+      { name: "Physiotherapy",        synonyms: ["Physiotherapist", "Physiotherapy"] },
+      { name: "Podiatry",             synonyms: ["Podiatrist", "Podiatry"] },
     ],
   },
 ]
@@ -40,7 +41,7 @@ interface SpecialtyComboboxProps {
 export function SpecialtyCombobox({
   value,
   onValueChange,
-  placeholder = "Search specialties...",
+  placeholder = "Select specialty",
 }: SpecialtyComboboxProps) {
   const [open, setOpen] = React.useState(false)
   const [inputValue, setInputValue] = React.useState(value)
@@ -118,10 +119,16 @@ export function SpecialtyCombobox({
               <X className="h-4 w-4 text-muted-foreground hover:text-foreground" />
             </button>
           )}
-          <ChevronDown className={cn(
-            "h-4 w-4 text-muted-foreground transition-transform",
-            open && "rotate-180"
-          )} />
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); inputRef.current?.focus() }}
+            className="p-1"
+          >
+            <ChevronDown className={cn(
+              "h-4 w-4 text-muted-foreground transition-transform",
+              open && "rotate-180"
+            )} />
+          </button>
         </div>
       </div>
 

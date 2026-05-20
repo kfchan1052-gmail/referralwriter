@@ -13,7 +13,7 @@ import { firebaseAuth } from "@/lib/firebase"
 import { fetchWithAuth } from "@/lib/api"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { AlertCircle, Loader2, Eye, EyeOff, ArrowRight, Mail, Lock, User } from "lucide-react"
+import { AlertCircle, Loader2, Eye, EyeOff, ArrowLeft, ArrowRight, Mail, Lock, User } from "lucide-react"
 import { API_URL } from "@/lib/config"
 
 // ── Shared field component (matches existing login page style) ────────────────
@@ -402,7 +402,16 @@ export default function FirebaseLoginPage() {
       </div>
 
       {/* Right: auth panel */}
-      <div className="flex w-full lg:w-1/2 items-center justify-center p-6 overflow-y-auto">
+      <div className="relative flex w-full lg:w-1/2 items-center justify-center p-6 overflow-y-auto">
+
+        {/* Back arrow — desktop only, top-left aligned with left panel logo */}
+        <Link
+          href="/"
+          className="absolute hidden lg:flex items-center gap-1.5 top-12 left-6 text-slate-400 hover:text-slate-600 transition-colors text-sm"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Back</span>
+        </Link>
         <div className="w-full max-w-md py-8">
 
           {/* Mobile logo */}

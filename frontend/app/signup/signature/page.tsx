@@ -10,22 +10,27 @@ import { uploadSignatureToStorage } from "@/lib/upload-signature"
 import { fetchWithAuth } from "@/lib/api"
 import { API_URL } from "@/lib/config"
 
-function ProgressDots({ step, total }: { step: number; total: number }) {
+function ProgressDots({ step, total, routes }: { step: number; total: number; routes?: string[] }) {
+  const router = useRouter()
   return (
     <div className="flex flex-col items-center gap-2 pt-4">
       <div className="flex items-center justify-center gap-2">
-        {Array.from({ length: total }, (_, i) => i + 1).map((n) => (
-          <span key={n} className="flex items-center gap-2">
-            <span
-              className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium ${
-                n < step ? "bg-primary text-primary-foreground" : n === step ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-              }`}
-            >
-              {n < step ? <Check className="h-3.5 w-3.5" /> : n}
+        {Array.from({ length: total }, (_, i) => i + 1).map((n) => {
+          const route = n < step ? routes?.[n - 1] : undefined
+          return (
+            <span key={n} className="flex items-center gap-2">
+              <span
+                className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium ${
+                  n < step ? "bg-primary text-primary-foreground" : n === step ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                } ${route ? "cursor-pointer hover:opacity-75 transition-opacity" : ""}`}
+                onClick={() => route && router.push(route)}
+              >
+                {n < step ? <Check className="h-3.5 w-3.5" /> : n}
+              </span>
+              {n < total && <span className={`h-1 w-5 rounded ${n < step ? "bg-primary" : "bg-muted"}`} />}
             </span>
-            {n < total && <span className={`h-1 w-5 rounded ${n < step ? "bg-primary" : "bg-muted"}`} />}
-          </span>
-        ))}
+          )
+        })}
       </div>
       <p className="text-xs text-muted-foreground">Step {step} of {total}</p>
     </div>
@@ -145,7 +150,7 @@ export default function SignupSignaturePage() {
             <CardDescription>
               Draw your signature below. This will appear on your referral letters.
             </CardDescription>
-            <ProgressDots step={7} total={7} />
+            <ProgressDots step={7} total={7} routes={["/signup", "/signup/match", "/signup/account", "/signup/warning", "/signup/agreement", "/signup/location"]} />
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="rounded-lg border-2 border-dashed border-border bg-muted/30 p-2">

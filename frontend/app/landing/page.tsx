@@ -6,13 +6,13 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen bg-background">
       {/* Navigation */}
-      <header className="fixed top-0 left-0 right-0 z-50 border-b border-border/40 bg-background/80 backdrop-blur-lg">
-        <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
+      <header className="fixed top-0 left-0 right-0 z-50 border-b border-border/40 bg-slate-100 backdrop-blur-lg">
+        <nav className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
           <div className="flex items-center gap-2">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
               <span className="text-lg font-bold text-primary-foreground">R</span>
             </div>
-            <span className="text-lg font-semibold text-foreground">ReferralWriter BI</span>
+            <span className="text-lg font-semibold text-foreground">ReferralWriter BI Staging</span>
           </div>
           <div className="hidden items-center gap-8 md:flex">
             <a href="#features" className="text-sm text-muted-foreground hover:text-foreground transition-colors">

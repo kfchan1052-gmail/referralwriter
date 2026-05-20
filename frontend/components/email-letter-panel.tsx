@@ -105,7 +105,22 @@ export const EmailLetterPanel = forwardRef<EmailLetterPanelRef, { screenshotAtta
 
   const senderName = [data.senderSalutation, data.senderFirstName, data.senderLastName].filter(Boolean).join(" ")
   const fromDisplay = senderName && from ? `${senderName} <${from}>` : from || senderName || "—"
-  const letterFilename = subject ? `${subject.slice(0, 60)}.pdf` : "Letter.pdf"
+  const ns = (s: string) => (s || "").replace(/\s+/g, "")
+  const _senderPart = ns((data.senderFirstName || "") + (data.senderLastName || ""))
+  const _recipientPart = ns((data.recipientFirstName || "") + (data.recipientLastName || ""))
+  const _ccParts = [
+    ns((data.cc1FirstName || "") + (data.cc1LastName || "")),
+    ns((data.cc2FirstName || "") + (data.cc2LastName || "")),
+    ns((data.cc3FirstName || "") + (data.cc3LastName || "")),
+    ns((data.cc4FirstName || "") + (data.cc4LastName || "")),
+  ].filter(Boolean)
+  const _datePart = (() => {
+    if (!data.date) return ""
+    const _d = new Date(data.date)
+    if (isNaN(_d.getTime())) return ""
+    return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, "0")}-${String(_d.getDate()).padStart(2, "0")}`
+  })()
+  const letterFilename = ["Referral", _senderPart, _recipientPart, ..._ccParts, _datePart].filter(Boolean).join("_") + ".pdf"
   const d = new Date()
   const todayStamp = `${String(d.getDate()).padStart(2, "0")} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()]} ${d.getFullYear()}`
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -52,6 +52,45 @@ export function PresetModal({ open, onClose, onSuccess, preset }: PresetModalPro
   // ── Status ──────────────────────────────────────────────────────────────────
   const [saving, setSaving] = useState(false)
   const [error, setError]   = useState("")
+
+  // ── Address autocomplete ─────────────────────────────────────────────────────
+  const addr1Ref = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    let ac: any = null
+    const timer = setTimeout(() => {
+      const input = addr1Ref.current
+      const google = (window as any).google
+      if (!input || !google?.maps?.places) return
+      ac = new google.maps.places.Autocomplete(input, {
+        types: ["address"],
+        componentRestrictions: { country: "au" },
+        fields: ["address_components"],
+      })
+      ac.addListener("place_changed", () => {
+        const place = ac.getPlace()
+        if (!place?.address_components) return
+        let streetNumber = "", route = "", newSuburb = "", newState = "", newPostcode = ""
+        for (const c of place.address_components as Array<{ long_name: string; short_name: string; types: string[] }>) {
+          if (c.types.includes("street_number")) streetNumber = c.long_name
+          else if (c.types.includes("route")) route = c.long_name
+          else if (c.types.includes("locality")) newSuburb = c.long_name
+          else if (c.types.includes("administrative_area_level_1")) newState = c.short_name
+          else if (c.types.includes("postal_code")) newPostcode = c.long_name
+        }
+        const line1 = [streetNumber, route].filter(Boolean).join(" ")
+        if (line1) setAddressLine1(line1)
+        if (newSuburb) setSuburb(newSuburb)
+        if (newState) setState(newState)
+        if (newPostcode) setPostCode(newPostcode)
+      })
+    }, 150)
+    return () => {
+      clearTimeout(timer)
+      if (ac) (window as any).google?.maps?.event?.clearInstanceListeners(ac)
+    }
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Populate when editing ───────────────────────────────────────────────────
   useEffect(() => {
@@ -126,7 +165,11 @@ export function PresetModal({ open, onClose, onSuccess, preset }: PresetModalPro
 
   return (
     <Dialog open={open} onOpenChange={v => { if (!v) onClose() }}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        className="max-w-lg max-h-[90vh] overflow-y-auto"
+        onPointerDownOutside={e => { if ((e.target as Element)?.closest?.(".pac-container")) e.preventDefault() }}
+        onInteractOutside={e => { if ((e.target as Element)?.closest?.(".pac-container")) e.preventDefault() }}
+      >
         <DialogHeader>
           <DialogTitle className="text-base">
             {isEdit ? "Edit Practice Location" : "Add Practice Location"}
@@ -145,8 +188,8 @@ export function PresetModal({ open, onClose, onSuccess, preset }: PresetModalPro
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="pm-addr1" className="text-xs">Address Line 1</Label>
-            <Input id="pm-addr1" value={addressLine1} onChange={e => setAddressLine1(e.target.value)}
-              placeholder="Street address" />
+            <Input id="pm-addr1" ref={addr1Ref} value={addressLine1} onChange={e => setAddressLine1(e.target.value)}
+              placeholder="Street address" autoComplete="off" />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="pm-addr2" className="text-xs">Address Line 2</Label>
