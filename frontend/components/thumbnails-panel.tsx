@@ -3,15 +3,17 @@
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Download, Send } from "lucide-react"
-import { useState, useEffect, useCallback, type RefObject } from "react"
+import { useState, useEffect, useCallback, useRef, type RefObject } from "react"
 import type { LetterDraftPanelRef } from "@/components/letter-draft-panel"
+import type { EmailLetterPanelRef } from "@/components/email-letter-panel"
 import { useLetterData } from "@/lib/letter-context"
 
 interface ThumbnailsPanelProps {
   letterDraftRef: RefObject<LetterDraftPanelRef | null>
+  emailPanelRef: RefObject<EmailLetterPanelRef | null>
 }
 
-export function ThumbnailsPanel({ letterDraftRef }: ThumbnailsPanelProps) {
+export function ThumbnailsPanel({ letterDraftRef, emailPanelRef }: ThumbnailsPanelProps) {
   const { data } = useLetterData()
   const [thumbnails, setThumbnails] = useState<string[]>([])
   const [selectedPage, setSelectedPage] = useState(0)
@@ -31,12 +33,20 @@ export function ThumbnailsPanel({ letterDraftRef }: ThumbnailsPanelProps) {
     setThumbnails(newThumbnails)
   }, [letterDraftRef])
 
-  // Update thumbnails when data changes
-  useEffect(() => {
-    const timer = setTimeout(updateThumbnails, 300)
-    return () => clearTimeout(timer)
-  }, [data, updateThumbnails])
 
+  // Update thumbnails when data changes
+  const isMounted = useRef(false)
+
+  useEffect(() => {
+    if (!isMounted.current) {
+      isMounted.current = true
+      return
+    }
+    const timer = setTimeout(updateThumbnails, 500)
+    return () => clearTimeout(timer)
+  }, [data.body, data.date, data.patientName, data.recipientFirstName,
+      data.recipientLastName, data.senderFirstName, data.signatureImage,
+      updateThumbnails])
   async function exportPDF() {
     if (!letterDraftRef.current) return
     setIsExporting(true)
@@ -57,8 +67,23 @@ export function ThumbnailsPanel({ letterDraftRef }: ThumbnailsPanelProps) {
         pdf.addImage(imgData, "PNG", 0, 0, 210, 297)
       }
 
-      const patientName = data.patientName || "referral"
-      pdf.save(`${patientName.replace(/\s+/g, "_")}_referral_letter.pdf`)
+      const ns = (s: string) => (s || "").replace(/\s+/g, "")
+      const senderPart = ns((data.senderFirstName || "") + (data.senderLastName || ""))
+      const recipientPart = ns((data.recipientFirstName || "") + (data.recipientLastName || ""))
+      const ccParts = [
+        ns((data.cc1FirstName || "") + (data.cc1LastName || "")),
+        ns((data.cc2FirstName || "") + (data.cc2LastName || "")),
+        ns((data.cc3FirstName || "") + (data.cc3LastName || "")),
+        ns((data.cc4FirstName || "") + (data.cc4LastName || "")),
+      ].filter(Boolean)
+      const datePart = (() => {
+        if (!data.date) return ""
+        const d = new Date(data.date)
+        if (isNaN(d.getTime())) return ""
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+      })()
+      const filename = ["Referral", senderPart, recipientPart, ...ccParts, datePart].filter(Boolean).join("_") + ".pdf"
+      pdf.save(filename)
     } catch (error) {
       console.error("Error exporting PDF:", error)
     } finally {
@@ -109,17 +134,23 @@ export function ThumbnailsPanel({ letterDraftRef }: ThumbnailsPanelProps) {
         </div>
       </ScrollArea>
 
-      <div className="flex flex-col gap-2 border-t border-border p-4">
+      <div className="flex flex-col gap-2 border-t border-border p-2">
         <Button
+          size="sm"
           onClick={exportPDF}
           disabled={isExporting || thumbnails.length === 0}
-          className="w-full"
+          className="w-full text-xs"
         >
-          <Download className="mr-2 h-4 w-4" />
-          {isExporting ? "Exporting..." : "Export as PDF"}
+          <Download className="mr-1 h-3 w-3 flex-shrink-0" />
+          {isExporting ? "Exporting…" : "Export PDF"}
         </Button>
-        <Button className="w-full bg-transparent" variant="outline">
-          <Send className="mr-2 h-4 w-4" />
+        <Button
+          size="sm"
+          className="w-full text-xs"
+          variant="outline"
+          onClick={() => emailPanelRef.current?.sendEmail()}
+        >
+          <Send className="mr-1 h-3 w-3 flex-shrink-0" />
           Send Email
         </Button>
       </div>

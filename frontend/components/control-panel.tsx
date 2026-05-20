@@ -1,11 +1,11 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { RecipientSearchDialog } from "@/components/recipient-search-dialog"
 import { useLetterData } from "@/lib/letter-context"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
 import {
   Select,
   SelectContent,
@@ -19,62 +19,21 @@ import {
   Mic,
   Search,
   Pencil,
-  Plus,
-  X,
-  ImagePlus,
-  LogIn,
+  Trash2,
+  ChevronDown,
+  ChevronUp,
+  Sparkles,
+  Loader2,
 } from "lucide-react"
-import { SignaturePad } from "@/components/signature-pad"
-import { useRef, useState } from "react"
+
+import { API_URL } from "@/lib/config"
+import { firebaseAuth } from "@/lib/firebase"
+
+import { useRef, useState, useEffect } from "react"
 import { SpeechRecognition, SpeechRecognitionEvent } from "types/speech-recognition" // Assuming SpeechRecognition and SpeechRecognitionEvent are declared in a types file
 
-const SAVED_SENDERS = [
-  {
-    id: "chan-adelaide-tooth",
-    label: "Andrew Chan - Adelaide Tooth Removals",
-    salutation: "Dr",
-    firstName: "Andrew",
-    lastName: "Chan",
-    postNominals: "BDS MD FRACDS",
-    speciality: "Dentist / Medical Doctor",
-    clinicName: "Adelaide Tooth Removals & Dental Implants",
-    addressLine1: "480 Specialist Centre",
-    addressLine2: "480 North East Rd, Windsor Gardens, SA 5082",
-    phone: "(08) 8164 5546",
-    email: "adelaidetoothremovals@gmail.com",
-    providerNumber: "419780XK",
-  },
-  {
-    id: "chan-royal-adelaide",
-    label: "Andrew Chan - Royal Adelaide Hospital",
-    salutation: "Dr",
-    firstName: "Andrew",
-    lastName: "Chan",
-    postNominals: "BDS MD FRACDS",
-    speciality: "Dentist / Medical Doctor",
-    clinicName: "Royal Adelaide Hospital, Oral & Maxillofacial Surgery Department",
-    addressLine1: "Royal Adelaide Hospital, Oral & Maxillofacial Surgery Department",
-    addressLine2: "200 South Terrace, Adelaide, SA, 5000",
-    phone: "",
-    email: "andrew.chan@rah.sa.gov.au",
-    providerNumber: "419780XK",
-  },
-  {
-    id: "chan-health-partners",
-    label: "Andrew Chan - Health Partners, Modbury",
-    salutation: "Dr",
-    firstName: "Andrew",
-    lastName: "Chan",
-    postNominals: "BDS MD FRACDS",
-    speciality: "Dentist / Medical Doctor",
-    clinicName: "Health Partners Modbury",
-    addressLine1: "Health Partners, Modbury",
-    addressLine2: "56 Landers Rd, Modbury, SA 5087",
-    phone: "",
-    email: "admin@healthpartners.modbury.com.au",
-    providerNumber: "419780XK",
-  },
-]
+import { type LocationPreset, presetLabel } from "@/lib/presets"
+import { COLOR_SCHEMES, type ColorSchemeKey } from "@/lib/color-schemes"
 
 const SAVED_RECIPIENTS = [
   {
@@ -115,19 +74,235 @@ const SAVED_RECIPIENTS = [
   },
 ]
 
+type CCSlot = "cc1" | "cc2" | "cc3" | "cc4"
+const CC_SLOTS: CCSlot[] = ["cc1", "cc2", "cc3", "cc4"]
+
 export function ControlPanel() {
   const { data, updateField } = useLetterData()
-  const [isGlobalDictating, setIsGlobalDictating] = useState(false)
+  const router = useRouter()
   const [isDictatingBody, setIsDictatingBody] = useState(false)
   const [isDictatingPatient, setIsDictatingPatient] = useState(false)
   const [isEditingUserInfo, setIsEditingUserInfo] = useState(false)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
-  const [isCC2SearchOpen, setIsCC2SearchOpen] = useState(false)
-  const recognitionRef = useRef<SpeechRecognition | null>(null)
+  const [extraRecipients, setExtraRecipients] = useState<CCSlot[]>([])
+  const [openCC, setOpenCC] = useState<Partial<Record<CCSlot, boolean>>>({})
+  const [ccSearchSlot, setCCSearchSlot] = useState<CCSlot | null>(null)
 
+  // ── Collapsible section states ──────────────────────────────────────────
+  const [openSender, setOpenSender]                   = useState(false)
+  const [openSenderPractice, setOpenSenderPractice]   = useState(false)
+  const [openDate, setOpenDate]                       = useState(false)
+  const [openRecipient, setOpenRecipient]             = useState(false)
+  const [openPatient, setOpenPatient]                 = useState(false)
+  const [savedSignatureDataUrl, setSavedSignatureDataUrl] = useState<string>("")
+  const [profilePhoto, setProfilePhoto] = useState<string>("")
+  const [isPolishingBody, setIsPolishingBody] = useState(false)
+
+  const recognitionRef = useRef<SpeechRecognition | null>(null)
+  const bodyRecognitionRef = useRef<SpeechRecognition | null>(null)
+  const confirmedBodyRef = useRef<string>("")
+  const bodyEditorRef = useRef<HTMLDivElement>(null)
+  const bodyChangedFromEditorRef = useRef(false)
+  const [activeFormats, setActiveFormats] = useState<Set<string>>(new Set())
+
+  // ── Location presets ────────────────────────────────────────────────────────
+  const [presets, setPresets]               = useState<LocationPreset[]>([])
+  const [selectedPracticeId, setSelectedPracticeId] = useState<number | null>(null)
+
+  // On mount: wait for Firebase auth, then load profile + presets in parallel
+  useEffect(() => {
+    let cancelled = false
+    async function init() {
+      try {
+        await firebaseAuth.authStateReady()
+        const firebaseUser = firebaseAuth.currentUser
+        if (!firebaseUser || cancelled) return
+
+        const token = await firebaseUser.getIdToken()
+        const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` }
+
+        // Fetch profile and presets in parallel
+        const [profileRes, presetsRes] = await Promise.all([
+          fetch(`${API_URL}/api/firebase-auth/me`, { headers }),
+          fetch(`${API_URL}/api/firebase-auth/locations`, { headers }),
+        ])
+        const [profileJson, presetsJson] = await Promise.all([
+          profileRes.json(),
+          presetsRes.json(),
+        ])
+
+        if (cancelled) return
+
+        // Populate sender personal fields
+        if (profileJson.success) {
+          const u = profileJson.user
+          updateField("senderSalutation",     u.salutation       || "")
+          updateField("senderFirstName",      u.first_name       || "")
+          updateField("senderLastName",       u.last_name        || "")
+          updateField("senderPostNominals",   u.post_nominals    || "")
+          updateField("senderSpeciality",     u.speciality       || "")
+          updateField("senderAhpraNumber",    u.ahpra_number     || "")
+          updateField("senderProviderNumber", u.provider_number  || "")
+          if (u.profile_photo) setProfilePhoto(u.profile_photo)
+          if (u.signature_image) {
+            setSavedSignatureDataUrl(u.signature_image)
+            // Proxy through backend to get a data URL — Firebase Storage URLs fail
+            // canvas crossOrigin loading due to missing CORS headers on the bucket.
+            try {
+              const proxyRes = await fetch(`${API_URL}/api/firebase-auth/signature-proxy`, { headers })
+              if (proxyRes.ok) {
+                const blob = await proxyRes.blob()
+                const dataUrl = await new Promise<string>((resolve, reject) => {
+                  const reader = new FileReader()
+                  reader.onloadend = () => resolve(reader.result as string)
+                  reader.onerror = reject
+                  reader.readAsDataURL(blob)
+                })
+                if (!cancelled) updateField("signatureImage", dataUrl)
+              } else {
+                updateField("signatureImage", u.signature_image)
+              }
+            } catch {
+              updateField("signatureImage", u.signature_image)
+            }
+          }
+        }
+
+        // Populate presets and auto-select default location
+        if (presetsJson.success) {
+          const list: LocationPreset[] = presetsJson.presets || []
+          setPresets(list)
+          const def = list.find(p => p.is_default) || list[0] || null
+          if (def && !cancelled) {
+            setSelectedPracticeId(def.practice_id)
+            applyPreset(def)
+          }
+        }
+      } catch { /* silently ignore */ }
+    }
+    init()
+    return () => { cancelled = true }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Sync data.body → contentEditable when changed externally (polish, dictation, clear)
+  useEffect(() => {
+    if (bodyChangedFromEditorRef.current) return
+    if (bodyEditorRef.current && document.activeElement !== bodyEditorRef.current) {
+      const newHTML = data.body || ""
+      if (bodyEditorRef.current.innerHTML !== newHTML) {
+        bodyEditorRef.current.innerHTML = newHTML
+      }
+    }
+  }, [data.body])
+
+  function applyPreset(p: LocationPreset) {
+    updateField("senderClinicName",    p.practice_name        || "")
+    updateField("senderAddressLine1",  p.address_line1 || [p.unit_level, p.street_no, p.street_name, p.street_type].filter(Boolean).join(" ") || "")
+    updateField("senderAddressLine2",  p.address_line2 || [p.suburb, p.state, p.post_code].filter(Boolean).join(" ") || "")
+    updateField("senderPhone",         p.phone_no || p.practitioner_phone_no || "")
+    updateField("senderEmail",         p.practice_email || p.practitioner_email || "")
+    updateField("senderWebsite",       p.website || "")
+    updateField("colorScheme",         p.colour_scheme || "pink")
+  }
+
+  function handlePresetChange(practiceIdStr: string) {
+    const id = parseInt(practiceIdStr)
+    const preset = presets.find(p => p.practice_id === id)
+    if (!preset) return
+    setSelectedPracticeId(id)
+    applyPreset(preset)
+  }
+
+
+  function handleClearPatient() {
+    updateField("patientName", "")
+    updateField("patientDOB", "")
+    updateField("patientAddressLine1", "")
+    updateField("patientAddressLine2", "")
+    updateField("patientPhone", "")
+  }
+
+  function handleClearBody() {
+    updateField("body", "")
+    if (bodyEditorRef.current) bodyEditorRef.current.innerHTML = ""
+  }
+
+  function handleBodyInput() {
+    if (!bodyEditorRef.current) return
+    bodyChangedFromEditorRef.current = true
+    updateField("body", bodyEditorRef.current.innerHTML)
+    setTimeout(() => { bodyChangedFromEditorRef.current = false }, 0)
+  }
+
+  function updateActiveFormats() {
+    const s = new Set<string>()
+    try {
+      if (document.queryCommandState("bold")) s.add("bold")
+      if (document.queryCommandState("italic")) s.add("italic")
+      if (document.queryCommandState("underline")) s.add("underline")
+    } catch { /* ignore */ }
+    setActiveFormats(s)
+  }
+
+  function toggleFormat(cmd: string) {
+    bodyEditorRef.current?.focus()
+    document.execCommand(cmd)
+    updateActiveFormats()
+  }
+
+  async function handlePolishBody(textOverride?: string) {
+    const text = (textOverride ?? data.body).trim()
+    if (!text) return
+    setIsPolishingBody(true)
+    try {
+      await firebaseAuth.authStateReady()
+      const token = await firebaseAuth.currentUser?.getIdToken()
+      const res = await fetch(`${API_URL}/api/ai/polish`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ body: text }),
+      })
+      const json = await res.json()
+      if (json.success && json.polished) {
+        updateField("body", json.polished)
+      }
+    } catch {
+      // silently ignore polish errors
+    } finally {
+      setIsPolishingBody(false)
+    }
+  }
+
+  function handleCCSelect(slot: CCSlot, result: any) {
+    updateField(`${slot}Salutation` as any, result.salutation || "")
+    updateField(`${slot}FirstName` as any, result.first_name || "")
+    updateField(`${slot}LastName` as any, result.last_name || "")
+    updateField(`${slot}Speciality` as any, result.speciality || "")
+    updateField(`${slot}ClinicName` as any, result.practice_name || "")
+    updateField(`${slot}ClinicAddressLine1` as any,
+      [result.street_no, result.street_name, result.street_type].filter(Boolean).join(" "))
+    updateField(`${slot}ClinicAddressLine2` as any,
+      [result.suburb, result.post_code].filter(Boolean).join(" "))
+    updateField(`${slot}Email` as any, result.practitioner_email || "")
+  }
+
+  function clearCCSlot(slot: CCSlot) {
+    const fields = ["Salutation","FirstName","LastName","Speciality","ClinicName","ClinicAddressLine1","ClinicAddressLine2","Email"]
+    fields.forEach(f => updateField(`${slot}${f}` as any, ""))
+  }
+
+  function addRecipient() {
+    const next = CC_SLOTS.find(s => !extraRecipients.includes(s))
+    if (!next) return
+    setExtraRecipients(prev => [...prev, next])
+    setOpenCC(prev => ({ ...prev, [next]: true }))
+  }
 
   function handleRecipientSelect(result: any) {
-    updateField("recipientSalutation", result.salutation || "Dr")
+    updateField("recipientSalutation", result.salutation || "")
     updateField("recipientFirstName", result.first_name || "")
     updateField("recipientLastName", result.last_name || "")
     updateField("recipientSpeciality", result.speciality || "")
@@ -142,32 +317,6 @@ export function ControlPanel() {
     updateField("recipientEmail", result.practitioner_email || "")
   }
 
-  function handleCC2Select(result: any) {
-    updateField("cc2Salutation", result.salutation || "Dr")
-    updateField("cc2FirstName", result.first_name || "")
-    updateField("cc2LastName", result.last_name || "")
-    updateField("cc2Speciality", result.speciality || "")
-    updateField("cc2ClinicName", result.practice_name || "")
-    updateField("cc2ClinicAddressLine1",
-      [result.street_no, result.street_name, result.street_type]
-        .filter(Boolean).join(" "))
-    updateField("cc2ClinicAddressLine2",
-      [result.suburb, result.post_code]
-        .filter(Boolean).join(" "))
-    updateField("cc2Phone", result.practitioner_phone_no || "")
-    updateField("cc2Email", result.practitioner_email || "")
-  }
-
-  function selectSender(senderId: string) {
-    const sender = SAVED_SENDERS.find((s) => s.id === senderId)
-    if (!sender) return
-    updateField("senderClinicName", sender.clinicName)
-    updateField("senderAddressLine1", sender.addressLine1)
-    updateField("senderAddressLine2", sender.addressLine2)
-    updateField("senderPhone", sender.phone)
-    updateField("senderEmail", sender.email)
-    updateField("senderProviderNumber", sender.providerNumber)
-  }
 
   function selectRecipient(recipientId: string) {
     const recipient = SAVED_RECIPIENTS.find((r) => r.id === recipientId)
@@ -182,74 +331,91 @@ export function ControlPanel() {
     updateField("recipientEmail", recipient.email)
   }
 
-  function selectCC2Recipient(recipientId: string) {
-    if (recipientId === "none") {
-      updateField("cc2Salutation", "")
-      updateField("cc2FirstName", "")
-      updateField("cc2LastName", "")
-      updateField("cc2ClinicName", "")
-      updateField("cc2ClinicAddressLine1", "")
-      updateField("cc2ClinicAddressLine2", "")
-      updateField("cc2Phone", "")
-      updateField("cc2Email", "")
-      return
-    }
-    const recipient = SAVED_RECIPIENTS.find((r) => r.id === recipientId)
-    if (!recipient) return
-    updateField("cc2Salutation", recipient.salutation)
-    updateField("cc2FirstName", recipient.firstName)
-    updateField("cc2LastName", recipient.lastName)
-    updateField("cc2ClinicName", recipient.clinicName)
-    updateField("cc2ClinicAddressLine1", recipient.clinicAddressLine1)
-    updateField("cc2ClinicAddressLine2", recipient.clinicAddressLine2)
-    updateField("cc2Phone", recipient.phone)
-    updateField("cc2Email", recipient.email)
-  }
 
   function startBodyDictation() {
-    if (!("webkitSpeechRecognition" in window || "SpeechRecognition" in window)) {
-      alert("Speech recognition is not supported in this browser.")
+    // ── Stop if already listening ──────────────────────────────────────────
+    if (isDictatingBody) {
+      console.log("[BodyDictation] Stopping dictation")
+      bodyRecognitionRef.current?.stop()
+      bodyRecognitionRef.current = null
+      setIsDictatingBody(false)
       return
     }
 
     const SpeechRecognitionClass =
-      (window as unknown as { SpeechRecognition?: typeof SpeechRecognition }).SpeechRecognition ||
+      (window as unknown as { SpeechRecognition?: typeof SpeechRecognition }).SpeechRecognition ??
       (window as unknown as { webkitSpeechRecognition?: typeof SpeechRecognition }).webkitSpeechRecognition
 
-    if (!SpeechRecognitionClass) return
-
-    if (isDictatingBody) {
-      recognitionRef.current?.stop()
-      setIsDictatingBody(false)
+    if (!SpeechRecognitionClass) {
+      console.error("[BodyDictation] SpeechRecognition API not available in this browser")
+      alert("Speech recognition is not supported in this browser. Try Chrome or Edge.")
       return
     }
 
+    bodyEditorRef.current?.blur()
+    const plainBase = bodyEditorRef.current?.innerText?.trimEnd() ?? ""
+    console.log("[BodyDictation] Starting — confirmedBodyRef set to plain text length:", plainBase.length)
+    confirmedBodyRef.current = plainBase
+
     const recognition = new SpeechRecognitionClass()
     recognition.continuous = true
-    recognition.interimResults = false
+    recognition.interimResults = true
     recognition.lang = "en-AU"
 
-    recognition.onresult = (event: SpeechRecognitionEvent) => {
-      let transcript = ""
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        if (event.results[i].isFinal) {
-          transcript += event.results[i][0].transcript
-        }
-      }
-      updateField("body", data.body + transcript)
+    recognition.onstart = () => {
+      console.log("[BodyDictation] onstart — microphone active")
+      setIsDictatingBody(true)
     }
 
-    recognition.onerror = () => {
+    recognition.onresult = (event: SpeechRecognitionEvent) => {
+      let finalTranscript = ""
+      let interimTranscript = ""
+
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const t = event.results[i][0].transcript
+        if (event.results[i].isFinal) {
+          finalTranscript += t
+        } else {
+          interimTranscript += t
+        }
+      }
+
+      if (finalTranscript) {
+        const sep = confirmedBodyRef.current ? " " : ""
+        confirmedBodyRef.current = confirmedBodyRef.current + sep + finalTranscript
+        console.log("[BodyDictation] final chunk:", JSON.stringify(finalTranscript))
+      }
+
+      // Always write confirmed + interim to the body field so preview updates live
+      const sep = confirmedBodyRef.current && interimTranscript ? " " : ""
+      updateField("body", confirmedBodyRef.current + sep + interimTranscript)
+    }
+
+    recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
+      console.error("[BodyDictation] onerror:", event.error, event.message)
       setIsDictatingBody(false)
+      bodyRecognitionRef.current = null
     }
 
     recognition.onend = () => {
+      console.log("[BodyDictation] onend fired — isDictatingBody will be reset")
       setIsDictatingBody(false)
+      bodyRecognitionRef.current = null
+      // Auto-polish after dictation completes
+      const finalText = confirmedBodyRef.current.trim()
+      if (finalText) {
+        handlePolishBody(finalText)
+      }
     }
 
-    recognitionRef.current = recognition
-    recognition.start()
-    setIsDictatingBody(true)
+    try {
+      recognition.start()
+      bodyRecognitionRef.current = recognition
+      console.log("[BodyDictation] recognition.start() called")
+    } catch (err) {
+      console.error("[BodyDictation] recognition.start() threw:", err)
+      setIsDictatingBody(false)
+    }
   }
 
   function startPatientDictation() {
@@ -327,121 +493,51 @@ export function ControlPanel() {
     }
   }
 
-  function startGlobalDictation() {
-    if (!("webkitSpeechRecognition" in window || "SpeechRecognition" in window)) {
-      alert("Speech recognition is not supported in this browser.")
-      return
-    }
-
-    const SpeechRecognitionClass =
-      (window as unknown as { SpeechRecognition?: typeof SpeechRecognition }).SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: typeof SpeechRecognition }).webkitSpeechRecognition
-
-    if (!SpeechRecognitionClass) return
-
-    if (isGlobalDictating) {
-      recognitionRef.current?.stop()
-      setIsGlobalDictating(false)
-      return
-    }
-
-    const recognition = new SpeechRecognitionClass()
-    recognition.continuous = true
-    recognition.interimResults = false
-    recognition.lang = "en-AU"
-
-    recognition.onresult = (event: SpeechRecognitionEvent) => {
-      let transcript = ""
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        if (event.results[i].isFinal) {
-          transcript += event.results[i][0].transcript
-        }
-      }
-      // Parse the global dictation and fill fields
-      parseGlobalDictation(transcript)
-    }
-
-    recognition.onerror = () => {
-      setIsGlobalDictating(false)
-    }
-
-    recognition.onend = () => {
-      setIsGlobalDictating(false)
-    }
-
-    recognitionRef.current = recognition
-    recognition.start()
-    setIsGlobalDictating(true)
-  }
-
-  function parseGlobalDictation(text: string) {
-    const lower = text.toLowerCase()
-
-    // Try to extract recipient info
-    const recipientMatch = lower.match(/recipient\s+(?:is\s+)?(?:dr\.?\s+)?(.+?)(?:at|from|$)/i)
-    if (recipientMatch) {
-      const name = recipientMatch[1].trim().split(" ")
-      if (name.length >= 2) {
-        updateField("recipientFirstName", name[0])
-        updateField("recipientLastName", name.slice(1).join(" "))
-      }
-    }
-
-    // Try to extract patient info
-    const patientMatch = lower.match(/patient\s+(?:is\s+)?(.+?)(?:born|dob|date of birth|address|$)/i)
-    if (patientMatch) {
-      updateField("patientName", patientMatch[1].trim())
-    }
-
-    const dobMatch = lower.match(/(?:born|dob|date of birth)\s+(?:is\s+)?(.+?)(?:address|phone|$)/i)
-    if (dobMatch) {
-      updateField("patientDOB", dobMatch[1].trim())
-    }
-
-    // Otherwise append to body
-    if (!recipientMatch && !patientMatch && !dobMatch) {
-      updateField("body", data.body + " " + text)
-    }
-  }
-
   return (
     <div id="control-panel" className="flex h-full flex-col border-r border-border bg-card">
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">Control Panel</h2>
-        <Button
-          variant={isGlobalDictating ? "default" : "outline"}
-          size="sm"
-          onClick={startGlobalDictation}
-          className={isGlobalDictating ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}
-        >
-          <Mic className="mr-1.5 h-3.5 w-3.5" />
-          {isGlobalDictating ? "Stop" : "Global Dictate"}
-        </Button>
-      </div>
+
+
+<div className="border-b border-border">
+  <div className="flex items-center px-4 py-3">
+    <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">Control Panel</h2>
+  </div>
+</div>
+
+
 
       <ScrollArea className="flex-1">
-        <div className="flex flex-col gap-6 p-4">
-          {/* User / Sender Information */}
+        <div className="flex flex-col gap-3 p-3">
+          {/* User / Sender Info*/}
           <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">User / Sender Information</Label>
-              <div className="flex gap-1">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 px-2"
-                  onClick={() => setIsEditingUserInfo(!isEditingUserInfo)}
-                >
+            <button className="w-full flex items-center justify-between py-0.5" onClick={() => setOpenSender(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">User Info</Label>
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => { e.stopPropagation(); router.push("/settings?tab=profile&edit=true") }}>
                   <Pencil className="mr-1 h-3 w-3" />
-                  <span className="text-xs">{isEditingUserInfo ? "Done" : "Edit Info"}</span>
+                  <span className="text-xs">Edit Info</span>
                 </Button>
-                <Button variant="ghost" size="sm" className="h-6 px-2">
-                  <LogIn className="mr-1 h-3 w-3" />
-                  <span className="text-xs">Login</span>
-                </Button>
+                {openSender ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
               </div>
-            </div>
-            <div className="flex flex-col gap-2">
+            </button>
+            {!openSender && (
+              <button className="w-full text-left mt-0.5 flex items-center gap-2" onClick={() => setOpenSender(true)}>
+                <div className="h-7 w-7 rounded-full overflow-hidden bg-primary/20 flex items-center justify-center flex-shrink-0">
+                  {profilePhoto ? (
+                    <img src={profilePhoto} alt="Profile" className="h-full w-full object-cover" />
+                  ) : (
+                    <span className="text-[10px] font-semibold text-primary select-none">
+                      {[data.senderFirstName?.[0], data.senderLastName?.[0]].filter(Boolean).join("").toUpperCase() || "?"}
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm font-medium text-foreground leading-snug">
+                  {[data.senderSalutation, data.senderFirstName, data.senderLastName].filter(Boolean).join(" ")}
+                  {data.senderPostNominals ? ` ${data.senderPostNominals}` : ""}
+                  {data.senderSpeciality ? ` — ${data.senderSpeciality}` : ""}
+                </p>
+              </button>
+            )}
+            {openSender && <div className="flex flex-col gap-1.5 mt-1">
               <div>
                 <Label className="text-xs text-muted-foreground">Salutation</Label>
                 {isEditingUserInfo ? (
@@ -522,156 +618,204 @@ export function ControlPanel() {
                   className={!isEditingUserInfo ? "bg-muted/50" : ""}
                 />
               </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Signature</Label>
+                <div className="rounded-md border border-border bg-background p-2 flex items-center justify-center mt-1" style={{ height: "80px" }}>
+                  {savedSignatureDataUrl ? (
+                    <img
+                      src={savedSignatureDataUrl}
+                      alt="Saved signature"
+                      style={{ maxHeight: "70px", maxWidth: "100%", objectFit: "contain" }}
+                    />
+                  ) : (
+                    <span className="text-xs text-muted-foreground italic">No signature saved — draw one and save it</span>
+                  )}
+                </div>
+              </div>
+
             </div>
+            }
           </section>
 
           <Separator />
 
-          {/* Sender Presets */}
+          {/* Sender Practice Location */}
           <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Sender Presets</Label>
-              <Button variant="ghost" size="sm" className="h-6 px-2">
-                <Pencil className="mr-1 h-3 w-3" />
-                <span className="text-xs">Add/Edit</span>
-              </Button>
-            </div>
-            <div className="flex flex-col gap-2">
-              <div>
-                <Label className="text-xs text-muted-foreground">Select Sender Preset</Label>
-                <Select defaultValue="chan-adelaide-tooth" onValueChange={selectSender}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Choose a sender preset" />
+            <button className="w-full flex items-center justify-between py-0.5" onClick={() => setOpenSenderPractice(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Sender Practice Location</Label>
+              {openSenderPractice ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
+            </button>
+            {!openSenderPractice && (data.senderClinicName || data.senderAddressLine1 || data.senderAddressLine2) && (
+              <button className="w-full text-left mt-0.5" onClick={() => setOpenSenderPractice(true)}>
+                {data.senderClinicName && (
+                  <p className="text-sm font-medium text-foreground leading-snug">{data.senderClinicName}</p>
+                )}
+                {(data.senderAddressLine1 || data.senderAddressLine2) && (
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {[data.senderAddressLine1, data.senderAddressLine2].filter(Boolean).join(", ")}
+                  </p>
+                )}
+              </button>
+            )}
+            {openSenderPractice && <div className="flex flex-col gap-1.5 mt-1">
+              <div className="flex items-center gap-2">
+                <Select
+                  value={selectedPracticeId?.toString() ?? ""}
+                  onValueChange={handlePresetChange}
+                >
+                  <SelectTrigger className="flex-1">
+                    <SelectValue placeholder={presets.length === 0 ? "No locations saved" : "Choose a location"} />
                   </SelectTrigger>
                   <SelectContent>
-                    {SAVED_SENDERS.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {s.label}
+                    {presets.map(p => (
+                      <SelectItem key={p.practice_id} value={p.practice_id.toString()}>
+                        {presetLabel(p)}{p.is_default ? " ★" : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                <Button
+                  variant="ghost" size="sm" className="h-8 px-2 flex-shrink-0"
+                  onClick={() => router.push("/settings?tab=locations")}
+                >
+                  <Pencil className="mr-1 h-3 w-3" />
+                  <span className="text-xs">Edit</span>
+                </Button>
               </div>
-              <div>
-                <Label htmlFor="senderClinicName" className="text-xs text-muted-foreground">Clinic Name / Department Name</Label>
-                <Input
-                  id="senderClinicName"
-                  value={data.senderClinicName}
-                  onChange={(e) => updateField("senderClinicName", e.target.value)}
-                  placeholder="Clinic name"
-                />
-              </div>
-              <div>
-                <Label htmlFor="senderAddressLine1" className="text-xs text-muted-foreground">Clinic Address Line 1</Label>
-                <Input
-                  id="senderAddressLine1"
-                  value={data.senderAddressLine1}
-                  onChange={(e) => updateField("senderAddressLine1", e.target.value)}
-                  placeholder="Address line 1"
-                />
-              </div>
-              <div>
-                <Label htmlFor="senderAddressLine2" className="text-xs text-muted-foreground">Clinic Address Line 2</Label>
-                <Input
-                  id="senderAddressLine2"
-                  value={data.senderAddressLine2}
-                  onChange={(e) => updateField("senderAddressLine2", e.target.value)}
-                  placeholder="Address line 2"
-                />
-              </div>
-              <div>
-                <Label htmlFor="senderPhone" className="text-xs text-muted-foreground">Phone</Label>
-                <Input
-                  id="senderPhone"
-                  value={data.senderPhone}
-                  onChange={(e) => updateField("senderPhone", e.target.value)}
-                  placeholder="Phone number"
-                />
-              </div>
-              <div>
-                <Label htmlFor="senderEmail" className="text-xs text-muted-foreground">Email</Label>
-                <Input
-                  id="senderEmail"
-                  value={data.senderEmail}
-                  onChange={(e) => updateField("senderEmail", e.target.value)}
-                  placeholder="Email address"
-                />
-              </div>
-              <div>
-                <Label htmlFor="senderProviderNumber" className="text-xs text-muted-foreground">Provider Number</Label>
-                <Input
-                  id="senderProviderNumber"
-                  value={data.senderProviderNumber}
-                  onChange={(e) => updateField("senderProviderNumber", e.target.value)}
-                  placeholder="Provider number"
-                />
-              </div>
-            </div>
-          </section>
 
-          <Separator />
+              <div>
+                <Label className="text-xs text-muted-foreground">Practice Location</Label>
+                <Input value={data.senderClinicName} readOnly className="bg-muted/50 cursor-default" />
+              </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Practice Website</Label>
+                <Input value={data.senderWebsite} readOnly className="bg-muted/50 cursor-default" />
+              </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Address Line 1</Label>
+                <Input value={data.senderAddressLine1} readOnly className="bg-muted/50 cursor-default" />
+              </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Address Line 2</Label>
+                <Input value={data.senderAddressLine2} readOnly className="bg-muted/50 cursor-default" />
+              </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Phone</Label>
+                <Input value={data.senderPhone} readOnly className="bg-muted/50 cursor-default" />
+              </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Email</Label>
+                <Input value={data.senderEmail} readOnly className="bg-muted/50 cursor-default" />
+              </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Provider Number</Label>
+                <Input value={data.senderProviderNumber} readOnly className="bg-muted/50 cursor-default" />
+              </div>
 
-          {/* Header Style */}
-          <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Header Style</Label>
-              <Button variant="ghost" size="sm" className="h-6 px-2">
-                <Plus className="mr-1 h-3 w-3" />
-                <span className="text-xs">Add/Edit</span>
-              </Button>
-            </div>
-            <Select
-              value={data.headerStyle}
-              onValueChange={(val) => updateField("headerStyle", val)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select header style" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="classic">Classic</SelectItem>
-                <SelectItem value="modern">Modern</SelectItem>
-                <SelectItem value="minimal">Minimal</SelectItem>
-              </SelectContent>
-            </Select>
+              {(() => {
+                const selectedPreset = presets.find(p => p.practice_id === selectedPracticeId)
+                const schemeKey = (selectedPreset?.colour_scheme || "green") as ColorSchemeKey
+                const scheme = COLOR_SCHEMES[schemeKey] ?? COLOR_SCHEMES.green
+                const schemeNames: Record<ColorSchemeKey, string> = {
+                  pink: "Pink & White", navy: "Navy Blue & Soft White", charcoal: "Charcoal & Mint",
+                  teal: "Teal & White", green: "Forest Green & Warm White", purple: "Midnight Purple & Blush",
+                }
+                return (
+                  <div>
+                    <Label className="text-xs text-muted-foreground">Header / Footer Colour Scheme</Label>
+                    <div className="flex items-center gap-2 mt-1 h-9 px-3 rounded-md border border-border bg-muted/50">
+                      <span className="inline-block w-3 h-3 rounded-sm flex-shrink-0"
+                        style={{ backgroundColor: scheme.background, border: `1px solid ${scheme.accent}` }} />
+                      <span className="text-sm text-foreground">{schemeNames[schemeKey] ?? schemeKey}</span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">Edit in Settings → Practice Locations</p>
+                  </div>
+                )
+              })()}
+            </div>}
           </section>
 
           <Separator />
 
           {/* Date */}
           <section>
-            <Label className="mb-2 block text-xs font-medium text-muted-foreground uppercase tracking-wider">Date</Label>
-            <Input
-              type="date"
-              value={data.date.includes("-") ? data.date : ""}
-              onChange={(e) => {
-                const d = new Date(e.target.value)
-                updateField(
-                  "date",
-                  d.toLocaleDateString("en-AU", {
-                    day: "numeric",
-                    month: "long",
-                    year: "numeric",
-                  })
-                )
-              }}
-            />
-            <p className="mt-1 text-xs text-muted-foreground">
-              Formatted: {data.date}
-            </p>
+            <button className="w-full flex items-center justify-between py-0.5" onClick={() => setOpenDate(o => !o)}>
+              <div className="flex items-center gap-2">
+                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Date</Label>
+                {!openDate && (
+                  <span className="text-sm text-foreground">{data.date}</span>
+                )}
+              </div>
+              {openDate ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
+            </button>
+            {openDate && (
+              <Input
+                type="date"
+                className="mt-1"
+                value={(() => {
+                  const d = new Date(data.date)
+                  if (isNaN(d.getTime())) return ""
+                  const y = d.getFullYear()
+                  const m = String(d.getMonth() + 1).padStart(2, "0")
+                  const day = String(d.getDate()).padStart(2, "0")
+                  return `${y}-${m}-${day}`
+                })()}
+                onChange={(e) => {
+                  if (!e.target.value) return
+                  const [y, m, day] = e.target.value.split("-").map(Number)
+                  const d = new Date(y, m - 1, day)
+                  updateField("date", d.toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" }))
+                }}
+              />
+            )}
           </section>
 
           <Separator />
 
-          {/* Recipient Information */}
+          {/* Recipient */}
           <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Recipient Information</Label>
-              <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => setIsSearchOpen(true)}>
-                <Search className="mr-1 h-3 w-3" />
-                <span className="text-xs">Search</span>
-              </Button>
-            </div>
-            <div className="flex flex-col gap-2">
+            <button className="w-full flex items-center justify-between py-0.5" onClick={() => setOpenRecipient(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Recipient</Label>
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={e => { e.stopPropagation(); setIsSearchOpen(true) }}>
+                  <Search className="mr-1 h-3 w-3" />
+                  <span className="text-xs">Search</span>
+                </Button>
+                {openRecipient ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
+              </div>
+            </button>
+            {!openRecipient && [data.recipientSalutation, data.recipientFirstName, data.recipientLastName, data.recipientSpeciality, data.recipientClinicName].some(Boolean) && (
+              <button className="w-full text-left mt-0.5" onClick={() => setOpenRecipient(true)}>
+                <p className="text-sm font-medium text-foreground leading-snug">
+                  {[data.recipientSalutation, data.recipientFirstName, data.recipientLastName].filter(Boolean).join(" ")}
+                  {data.recipientSpeciality ? ` — ${data.recipientSpeciality}` : ""}
+                </p>
+                {data.recipientClinicName && (
+                  <p className="text-xs text-muted-foreground mt-0.5">{data.recipientClinicName}</p>
+                )}
+              </button>
+            )}
+            {!openRecipient && (
+              <>
+                {([
+                  { sal: data.cc1Salutation, first: data.cc1FirstName, last: data.cc1LastName, clinic: data.cc1ClinicName, spec: data.cc1Speciality },
+                  { sal: data.cc2Salutation, first: data.cc2FirstName, last: data.cc2LastName, clinic: data.cc2ClinicName, spec: data.cc2Speciality },
+                  { sal: data.cc3Salutation, first: data.cc3FirstName, last: data.cc3LastName, clinic: data.cc3ClinicName, spec: data.cc3Speciality },
+                  { sal: data.cc4Salutation, first: data.cc4FirstName, last: data.cc4LastName, clinic: data.cc4ClinicName, spec: data.cc4Speciality },
+                ] as { sal: string; first: string; last: string; clinic: string; spec: string }[])
+                  .filter(cc => cc.sal && cc.first && cc.last && cc.clinic)
+                  .map((cc, i) => (
+                    <div key={i} className="mt-0.5 pl-2 border-l-2 border-muted">
+                      <p style={{ fontSize: "12px" }} className="font-medium text-foreground leading-snug">
+                        CC: {[cc.sal, cc.first, cc.last].filter(Boolean).join(" ")}
+                        {cc.spec ? ` — ${cc.spec}` : ""}
+                      </p>
+                      <p style={{ fontSize: "11px" }} className="text-muted-foreground mt-0.5">{cc.clinic}</p>
+                    </div>
+                  ))}
+              </>
+            )}
+            {openRecipient && <div className="flex flex-col gap-1.5 mt-1">
               <div>
                 <Label className="text-xs text-muted-foreground">Select Recipient</Label>
                 <Select onValueChange={selectRecipient}>
@@ -780,150 +924,180 @@ export function ControlPanel() {
                   placeholder="Email address"
                 />
               </div>
-            </div>
-          </section>
 
-          <Separator />
-
-          {/* CC 2nd Recipient */}
-          <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">CC 2nd Recipient</Label>
-              <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => setIsCC2SearchOpen(true)}>
-                <Search className="mr-1 h-3 w-3" />
-                <span className="text-xs">Search</span>
-              </Button>
-            </div>
-            <div className="flex flex-col gap-2">
-              <div>
-                <Label className="text-xs text-muted-foreground">Select Recipient</Label>
-                <Select onValueChange={selectCC2Recipient}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Choose a recipient" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">None</SelectItem>
-                    {SAVED_RECIPIENTS.map((r) => (
-                      <SelectItem key={r.id} value={r.id}>
-                        {r.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label className="text-xs text-muted-foreground">Salutation</Label>
-                <Select
-                  value={data.cc2Salutation}
-                  onValueChange={(val) => updateField("cc2Salutation", val === "None" ? "" : val)}
+              {/* Extra CC Recipients */}
+              {extraRecipients.map((slot) => {
+                const isOpen = openCC[slot] ?? false
+                const d = data as unknown as Record<string, string>
+                const displayName = [d[`${slot}Salutation`], d[`${slot}FirstName`], d[`${slot}LastName`]].filter(Boolean).join(" ") || "New Recipient"
+                const slotColors: Record<CCSlot, { bg: string; text: string }> = {
+                  cc1: { bg: "#dbeafe", text: "#1e3a5f" },
+                  cc2: { bg: "#dcfce7", text: "#14532d" },
+                  cc3: { bg: "#fef9c3", text: "#713f12" },
+                  cc4: { bg: "#fce7f3", text: "#6d1b3b" },
+                }
+                const { bg, text } = slotColors[slot]
+                return (
+                  <div key={slot} className="border-l-2 border-border pl-3 mt-2">
+                    <div
+                      className="flex items-center justify-between px-2 py-1 rounded cursor-pointer"
+                      style={{ backgroundColor: bg }}
+                      onClick={() => setOpenCC(prev => ({ ...prev, [slot]: !prev[slot] }))}
+                    >
+                      <span className="text-xs font-medium" style={{ color: text }}>{displayName}</span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          className="h-6 px-2 flex items-center gap-1 rounded hover:bg-black/10 text-xs font-medium"
+                          style={{ color: text }}
+                          onClick={(e) => { e.stopPropagation(); setCCSearchSlot(slot) }}
+                        >
+                          <Search className="h-3 w-3" />
+                          Search
+                        </button>
+                        <button
+                          type="button"
+                          className="h-6 w-6 flex items-center justify-center rounded hover:bg-black/10"
+                          style={{ color: text }}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            clearCCSlot(slot)
+                            setExtraRecipients(prev => prev.filter(s => s !== slot))
+                            setOpenCC(prev => { const n = { ...prev }; delete n[slot]; return n })
+                          }}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                        {isOpen ? <ChevronUp className="h-3 w-3" style={{ color: text }} /> : <ChevronDown className="h-3 w-3" style={{ color: text }} />}
+                      </div>
+                    </div>
+                    {isOpen && (
+                      <div className="flex flex-col gap-1.5 mt-1">
+                        <div>
+                          <Label className="text-xs text-muted-foreground">Salutation</Label>
+                          <Select
+                            value={d[`${slot}Salutation`]}
+                            onValueChange={(val) => updateField(`${slot}Salutation` as any, val === "None" ? "" : val)}
+                          >
+                            <SelectTrigger><SelectValue placeholder="Select salutation" /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="None">None</SelectItem>
+                              <SelectItem value="Dr">Dr</SelectItem>
+                              <SelectItem value="Mr">Mr</SelectItem>
+                              <SelectItem value="Professor">Professor</SelectItem>
+                              <SelectItem value="Associate Professor">Associate Professor</SelectItem>
+                              <SelectItem value="Mrs">Mrs</SelectItem>
+                              <SelectItem value="Ms">Ms</SelectItem>
+                              <SelectItem value="Miss">Miss</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div>
+                          <Label className="text-xs text-muted-foreground">First Name</Label>
+                          <Input
+                            value={d[`${slot}FirstName`]}
+                            onChange={(e) => updateField(`${slot}FirstName` as any, e.target.value)}
+                            placeholder="First name"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-muted-foreground">Last Name</Label>
+                          <Input
+                            value={d[`${slot}LastName`]}
+                            onChange={(e) => updateField(`${slot}LastName` as any, e.target.value)}
+                            placeholder="Last name"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-muted-foreground">Speciality / Profession</Label>
+                          <Input
+                            value={d[`${slot}Speciality`]}
+                            onChange={(e) => updateField(`${slot}Speciality` as any, e.target.value)}
+                            placeholder="Speciality or profession"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-muted-foreground">Clinic Name / Department Name</Label>
+                          <Input
+                            value={d[`${slot}ClinicName`]}
+                            onChange={(e) => updateField(`${slot}ClinicName` as any, e.target.value)}
+                            placeholder="Clinic name"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-muted-foreground">Clinic Address Line 1</Label>
+                          <Input
+                            value={d[`${slot}ClinicAddressLine1`]}
+                            onChange={(e) => updateField(`${slot}ClinicAddressLine1` as any, e.target.value)}
+                            placeholder="Address line 1"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-muted-foreground">Clinic Address Line 2</Label>
+                          <Input
+                            value={d[`${slot}ClinicAddressLine2`]}
+                            onChange={(e) => updateField(`${slot}ClinicAddressLine2` as any, e.target.value)}
+                            placeholder="Address line 2"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-muted-foreground">Email</Label>
+                          <Input
+                            value={d[`${slot}Email`]}
+                            onChange={(e) => updateField(`${slot}Email` as any, e.target.value)}
+                            placeholder="Email address"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+              {extraRecipients.length < 4 && (
+                <button
+                  type="button"
+                  className="w-full text-left text-xs text-muted-foreground hover:text-foreground pt-2"
+                  onClick={addRecipient}
                 >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select salutation" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="None">None</SelectItem>
-                    <SelectItem value="Dr">Dr</SelectItem>
-                    <SelectItem value="Mr">Mr</SelectItem>
-                    <SelectItem value="Professor">Professor</SelectItem>
-                    <SelectItem value="Associate Professor">Associate Professor</SelectItem>
-                    <SelectItem value="Mrs">Mrs</SelectItem>
-                    <SelectItem value="Ms">Ms</SelectItem>
-                    <SelectItem value="Miss">Miss</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label htmlFor="cc2FirstName" className="text-xs text-muted-foreground">First Name</Label>
-                <Input
-                  id="cc2FirstName"
-                  value={data.cc2FirstName}
-                  onChange={(e) => updateField("cc2FirstName", e.target.value)}
-                  placeholder="First name"
-                />
-              </div>
-              <div>
-                <Label htmlFor="cc2LastName" className="text-xs text-muted-foreground">Last Name</Label>
-                <Input
-                  id="cc2LastName"
-                  value={data.cc2LastName}
-                  onChange={(e) => updateField("cc2LastName", e.target.value)}
-                  placeholder="Last name"
-                />
-              </div>
-              <div>
-                <Label htmlFor="cc2Speciality" className="text-xs text-muted-foreground">Speciality / Profession</Label>
-                <Input
-                  id="cc2Speciality"
-                  value={data.cc2Speciality}
-                  onChange={(e) => updateField("cc2Speciality", e.target.value)}
-                  placeholder="Speciality or profession"
-                />
-              </div>
-              <div>
-                <Label htmlFor="cc2ClinicName" className="text-xs text-muted-foreground">Clinic Name / Department Name</Label>
-                <Input
-                  id="cc2ClinicName"
-                  value={data.cc2ClinicName}
-                  onChange={(e) => updateField("cc2ClinicName", e.target.value)}
-                  placeholder="Clinic name"
-                />
-              </div>
-              <div>
-                <Label htmlFor="cc2ClinicAddressLine1" className="text-xs text-muted-foreground">Clinic Address Line 1</Label>
-                <Input
-                  id="cc2ClinicAddressLine1"
-                  value={data.cc2ClinicAddressLine1}
-                  onChange={(e) => updateField("cc2ClinicAddressLine1", e.target.value)}
-                  placeholder="Address line 1"
-                />
-              </div>
-              <div>
-                <Label htmlFor="cc2ClinicAddressLine2" className="text-xs text-muted-foreground">Clinic Address Line 2</Label>
-                <Input
-                  id="cc2ClinicAddressLine2"
-                  value={data.cc2ClinicAddressLine2}
-                  onChange={(e) => updateField("cc2ClinicAddressLine2", e.target.value)}
-                  placeholder="Address line 2"
-                />
-              </div>
-              <div>
-                <Label htmlFor="cc2Phone" className="text-xs text-muted-foreground">Phone</Label>
-                <Input
-                  id="cc2Phone"
-                  value={data.cc2Phone}
-                  onChange={(e) => updateField("cc2Phone", e.target.value)}
-                  placeholder="Phone number"
-                />
-              </div>
-              <div>
-                <Label htmlFor="cc2Email" className="text-xs text-muted-foreground">Email</Label>
-                <Input
-                  id="cc2Email"
-                  value={data.cc2Email}
-                  onChange={(e) => updateField("cc2Email", e.target.value)}
-                  placeholder="Email address"
-                />
-              </div>
+                  + Add Recipient
+                </button>
+              )}
             </div>
+            }
           </section>
 
           <Separator />
 
           {/* Patient Information */}
           <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Patient Information</Label>
-              <Button
-                variant={isDictatingPatient ? "default" : "ghost"}
-                size="sm"
-                onClick={startPatientDictation}
-                className={isDictatingPatient ? "h-6 px-2 bg-destructive text-destructive-foreground hover:bg-destructive/90" : "h-6 px-2"}
-              >
-                <Mic className="mr-1 h-3 w-3" />
-                <span className="text-xs">{isDictatingPatient ? "Stop" : "Dictate"}</span>
-              </Button>
-            </div>
-            <div className="flex flex-col gap-2">
+            <button className="w-full flex items-center justify-between py-0.5" onClick={() => setOpenPatient(o => !o)}>
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer">Patient Information</Label>
+              <div className="flex items-center gap-1">
+                <Button variant={isDictatingPatient ? "default" : "ghost"} size="sm"
+                  className={isDictatingPatient ? "h-6 px-2 bg-destructive text-destructive-foreground hover:bg-destructive/90" : "h-6 px-2"}
+                  onClick={e => { e.stopPropagation(); startPatientDictation() }}>
+                  <Mic className="mr-1 h-3 w-3" />
+                  <span className="text-xs">{isDictatingPatient ? "Stop" : "Dictate"}</span>
+                </Button>
+                <Button variant="ghost" size="sm" className="h-6 px-2 text-muted-foreground hover:text-destructive"
+                  onClick={e => { e.stopPropagation(); handleClearPatient() }} title="Clear patient info">
+                  <Trash2 className="mr-1 h-3 w-3" />
+                  <span className="text-xs">Clear</span>
+                </Button>
+                {openPatient ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
+              </div>
+            </button>
+
+            {!openPatient && data.patientName && data.patientDOB && data.patientPhone && (
+              <button className="w-full text-left mt-0.5" onClick={() => setOpenPatient(true)}>
+                <p className="text-sm font-medium text-foreground leading-snug">{data.patientName}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">DOB: {data.patientDOB} — Ph: {data.patientPhone}</p>
+              </button>
+            )}
+
+
+
+            {openPatient && <div className="flex flex-col gap-1.5 mt-1">
               <div>
                 <Label htmlFor="patientName" className="text-xs text-muted-foreground">Name</Label>
                 <Input
@@ -970,74 +1144,87 @@ export function ControlPanel() {
                 />
               </div>
             </div>
+            }
           </section>
 
           <Separator />
 
           {/* Body */}
           <section>
-            <div className="mb-2 flex items-center justify-between">
+            <div className="w-full flex items-center justify-between py-1">
               <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Body</Label>
-              <Button
-                variant={isDictatingBody ? "default" : "ghost"}
-                size="sm"
-                className={`h-6 px-2 ${isDictatingBody ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}`}
-                onClick={startBodyDictation}
-              >
-                <Mic className="mr-1 h-3 w-3" />
-                <span className="text-xs">{isDictatingBody ? "Stop" : "Dictate"}</span>
-              </Button>
+              <div className="flex items-center gap-1">
+                <Button
+                  variant={isDictatingBody ? "default" : "ghost"}
+                  size="sm"
+                  className={`h-6 px-2 ${isDictatingBody ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}`}
+                  onClick={() => startBodyDictation()}
+                >
+                  {isDictatingBody
+                    ? <><span className="mr-1.5 h-2 w-2 rounded-full bg-white animate-pulse inline-block" /><span className="text-xs">Listening…</span></>
+                    : <><Mic className="mr-1 h-3 w-3" /><span className="text-xs">Dictate</span></>
+                  }
+                </Button>
+                <Button variant="ghost" size="sm" className="h-6 px-2 text-violet-600 hover:text-violet-700 hover:bg-violet-50"
+                  onClick={() => handlePolishBody()}
+                  disabled={isPolishingBody || isDictatingBody}
+                  title="Polish body text with AI">
+                  {isPolishingBody
+                    ? <><Loader2 className="mr-1 h-3 w-3 animate-spin" /><span className="text-xs">Polishing…</span></>
+                    : <><Sparkles className="mr-1 h-3 w-3" /><span className="text-xs">Polish</span></>
+                  }
+                </Button>
+                <Button variant="ghost" size="sm" className="h-6 px-2 text-muted-foreground hover:text-destructive"
+                  onClick={() => handleClearBody()} title="Clear body text">
+                  <Trash2 className="mr-1 h-3 w-3" />
+                  <span className="text-xs">Clear</span>
+                </Button>
+              </div>
             </div>
-            <Textarea
-              value={data.body}
-              onChange={(e) => updateField("body", e.target.value)}
-              placeholder="Enter the letter body text here, or use dictation..."
-              rows={6}
-            />
+            <div className="mt-2 rounded-md border border-input overflow-hidden">
+              {/* Formatting toolbar */}
+              <div className="flex items-center gap-0.5 border-b border-input bg-muted/40 px-1.5 py-1">
+                {([
+                  { cmd: "bold",      label: "B", cls: "font-bold"  },
+                  { cmd: "italic",    label: "I", cls: "italic"     },
+                  { cmd: "underline", label: "U", cls: "underline"  },
+                ] as { cmd: string; label: string; cls: string }[]).map(({ cmd, label, cls }) => (
+                  <button
+                    key={cmd}
+                    type="button"
+                    onMouseDown={e => { e.preventDefault(); toggleFormat(cmd) }}
+                    className={`h-6 w-6 text-xs rounded flex items-center justify-center ${cls} transition-colors ${
+                      activeFormats.has(cmd)
+                        ? "bg-foreground text-background"
+                        : "text-foreground hover:bg-muted"
+                    }`}
+                    title={`${label} (Ctrl+${label})`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {/* Rich text editor */}
+              <div className="relative">
+                <div
+                  ref={bodyEditorRef}
+                  contentEditable
+                  suppressContentEditableWarning
+                  onInput={handleBodyInput}
+                  onSelect={updateActiveFormats}
+                  onKeyUp={updateActiveFormats}
+                  className="min-h-[280px] p-3 text-sm focus:outline-none leading-relaxed"
+                  style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 300 }}
+                />
+                {(!data.body || data.body.replace(/<[^>]+>/g, "").trim() === "") && (
+                  <p className="absolute top-3 left-3 text-sm text-muted-foreground pointer-events-none select-none">
+                    Enter the letter body text here, or use dictation...
+                  </p>
+                )}
+              </div>
+            </div>
           </section>
 
-          <Separator />
-
-          {/* Signature */}
-          <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Signature</Label>
-              <Button variant="ghost" size="sm" className="h-6 px-2">
-                <Pencil className="mr-1 h-3 w-3" />
-                <span className="text-xs">Update</span>
-              </Button>
-            </div>
-            <SignaturePad
-              value={data.signatureImage}
-              onChange={(dataUrl) => updateField("signatureImage", dataUrl)}
-            />
-          </section>
-
-          <Separator />
-
-          {/* Footer Style */}
-          <section>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Footer Style</Label>
-              <Button variant="ghost" size="sm" className="h-6 px-2">
-                <Pencil className="mr-1 h-3 w-3" />
-                <span className="text-xs">Add/Edit</span>
-              </Button>
-            </div>
-            <Select
-              value={data.footerStyle}
-              onValueChange={(val) => updateField("footerStyle", val)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select footer style" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="standard">Standard</SelectItem>
-                <SelectItem value="compact">Compact</SelectItem>
-                <SelectItem value="detailed">Detailed</SelectItem>
-              </SelectContent>
-            </Select>
-          </section>
         </div>
       </ScrollArea>
       <RecipientSearchDialog
@@ -1046,10 +1233,11 @@ export function ControlPanel() {
         onSelect={handleRecipientSelect}
       />
       <RecipientSearchDialog
-        open={isCC2SearchOpen}
-        onOpenChange={setIsCC2SearchOpen}
-        onSelect={handleCC2Select}
+        open={ccSearchSlot !== null}
+        onOpenChange={(open) => { if (!open) setCCSearchSlot(null) }}
+        onSelect={(result) => { if (ccSearchSlot) handleCCSelect(ccSearchSlot, result) }}
       />
+
     </div>
   )
 }

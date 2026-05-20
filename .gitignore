@@ -1,0 +1,14 @@
+*.db
+*.sqlite
+*.db
+*.sqlite
+*.db
+*.sqlite
+*.db
+*.sqlite
+*.db
+*.sqlite
+backend/.env
+node_modules
+node_modules/
+node_modules/

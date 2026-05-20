@@ -1,6 +1,7 @@
 "use client"
 
-import { createContext, useContext, useState, type ReactNode } from "react"
+import { createContext, useContext, useState, useEffect, useMemo, useCallback, type ReactNode } from "react"
+import type { User } from "@/lib/types"
 
 export interface LetterData {
   // Sender (header)
@@ -11,6 +12,7 @@ export interface LetterData {
   senderSpeciality: string
   senderAhpraNumber: string
   senderClinicName: string
+  senderWebsite: string
   senderAddressLine1: string
   senderAddressLine2: string
   senderPhone: string
@@ -26,7 +28,15 @@ export interface LetterData {
   recipientClinicAddressLine2: string
   recipientPhone: string
   recipientEmail: string
-  // CC 2nd Recipient
+  // CC Recipients (slots 1–4)
+  cc1Salutation: string
+  cc1FirstName: string
+  cc1LastName: string
+  cc1Speciality: string
+  cc1ClinicName: string
+  cc1ClinicAddressLine1: string
+  cc1ClinicAddressLine2: string
+  cc1Email: string
   cc2Salutation: string
   cc2FirstName: string
   cc2LastName: string
@@ -36,6 +46,22 @@ export interface LetterData {
   cc2ClinicAddressLine2: string
   cc2Phone: string
   cc2Email: string
+  cc3Salutation: string
+  cc3FirstName: string
+  cc3LastName: string
+  cc3Speciality: string
+  cc3ClinicName: string
+  cc3ClinicAddressLine1: string
+  cc3ClinicAddressLine2: string
+  cc3Email: string
+  cc4Salutation: string
+  cc4FirstName: string
+  cc4LastName: string
+  cc4Speciality: string
+  cc4ClinicName: string
+  cc4ClinicAddressLine1: string
+  cc4ClinicAddressLine2: string
+  cc4Email: string
   // Patient
   patientName: string
   patientDOB: string
@@ -52,22 +78,25 @@ export interface LetterData {
   footerStyle: string
   // Header style
   headerStyle: string
+  // Colour scheme
+  colorScheme: string
 }
 
 const defaultData: LetterData = {
-  senderSalutation: "Dr",
-  senderFirstName: "Andrew",
-  senderLastName: "Chan",
-  senderPostNominals: "BDS MD FRACDS",
-  senderSpeciality: "Dentist / Medical Doctor",
+  senderSalutation: "",
+  senderFirstName: "",
+  senderLastName: "",
+  senderPostNominals: "",
+  senderSpeciality: "",
   senderAhpraNumber: "",
-  senderClinicName: "Adelaide Tooth Removals & Dental Implants",
-  senderAddressLine1: "480 Specialist Centre",
-  senderAddressLine2: "480 North East Rd, Windsor Gardens, SA 5082",
-  senderPhone: "(08) 8164 5546",
-  senderEmail: "adelaidetoothremovals@gmail.com",
-  senderProviderNumber: "419780XK",
-  recipientSalutation: "Dr",
+  senderClinicName: "",
+  senderWebsite: "",
+  senderAddressLine1: "",
+  senderAddressLine2: "",
+  senderPhone: "",
+  senderEmail: "",
+  senderProviderNumber: "",
+  recipientSalutation: "",
   recipientFirstName: "",
   recipientLastName: "",
   recipientSpeciality: "",
@@ -76,7 +105,15 @@ const defaultData: LetterData = {
   recipientClinicAddressLine2: "",
   recipientPhone: "",
   recipientEmail: "",
-  cc2Salutation: "Dr",
+  cc1Salutation: "",
+  cc1FirstName: "",
+  cc1LastName: "",
+  cc1Speciality: "",
+  cc1ClinicName: "",
+  cc1ClinicAddressLine1: "",
+  cc1ClinicAddressLine2: "",
+  cc1Email: "",
+  cc2Salutation: "",
   cc2FirstName: "",
   cc2LastName: "",
   cc2Speciality: "",
@@ -85,6 +122,22 @@ const defaultData: LetterData = {
   cc2ClinicAddressLine2: "",
   cc2Phone: "",
   cc2Email: "",
+  cc3Salutation: "",
+  cc3FirstName: "",
+  cc3LastName: "",
+  cc3Speciality: "",
+  cc3ClinicName: "",
+  cc3ClinicAddressLine1: "",
+  cc3ClinicAddressLine2: "",
+  cc3Email: "",
+  cc4Salutation: "",
+  cc4FirstName: "",
+  cc4LastName: "",
+  cc4Speciality: "",
+  cc4ClinicName: "",
+  cc4ClinicAddressLine1: "",
+  cc4ClinicAddressLine2: "",
+  cc4Email: "",
   patientName: "",
   patientDOB: "",
   patientAddressLine1: "",
@@ -99,6 +152,7 @@ const defaultData: LetterData = {
   signatureImage: "",
   footerStyle: "standard",
   headerStyle: "classic",
+  colorScheme: "pink",
 }
 
 interface LetterContextType {
@@ -109,15 +163,34 @@ interface LetterContextType {
 
 const LetterContext = createContext<LetterContextType | undefined>(undefined)
 
-export function LetterProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<LetterData>(defaultData)
+export function LetterProvider({ children, user }: { children: ReactNode; user?: User }) {
 
-  const updateField = <K extends keyof LetterData>(key: K, value: LetterData[K]) => {
-    setData((prev) => ({ ...prev, [key]: value }))
-  }
+  const [data, setData] = useState<LetterData>(() => {
+    if (user) {
+      return {
+        ...defaultData,
+        senderSalutation: user.salutation || "",
+        senderFirstName: user.first_name || "",
+        senderLastName: user.last_name || "",
+        senderPostNominals: user.post_nominals || "",
+        senderSpeciality: user.speciality || "",
+        senderAhpraNumber: user.ahpra_number || "",
+        senderProviderNumber: user.provider_number || "",
+        signatureImage: user.signature_image || "",
+      }
+    }
+    return defaultData
+  })
+
+ const updateField = useCallback(<K extends keyof LetterData>(key: K, value: LetterData[K]) => {
+  setData((prev) => ({ ...prev, [key]: value }))
+}, [])
+
+  const contextValue = useMemo(() => ({ data, setData, updateField }), [data, updateField])
+
 
   return (
-    <LetterContext.Provider value={{ data, setData, updateField }}>
+    <LetterContext.Provider value={contextValue}>
       {children}
     </LetterContext.Provider>
   )
