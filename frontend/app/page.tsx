@@ -33,6 +33,20 @@ export default function Home() {
         return
       }
 
+      // Detect user switch: if a different email was active in this session, wipe everything first
+      const lastEmail = sessionStorage.getItem("lastUserEmail")
+      const currentEmail = firebaseUser.email ?? ""
+      if (lastEmail && lastEmail !== currentEmail) {
+        sessionStorage.clear()
+        localStorage.clear()
+        await signOut(firebaseAuth)
+        router.push("/firebase-login")
+        return
+      }
+      if (!lastEmail) {
+        sessionStorage.setItem("lastUserEmail", currentEmail)
+      }
+
       try {
         const res = await fetchWithAuth(`${API_URL}/api/firebase-auth/profile/${firebaseUser.uid}`)
         const data = await res.json()
@@ -97,10 +111,31 @@ function AppContent({ user, onLogout }: { user: User; onLogout: () => void }) {
   }, [])
 
   async function handleLogout() {
+    sessionStorage.clear()
+    localStorage.clear()
     await signOut(firebaseAuth)
     onLogout()
     router.push("/firebase-login")
   }
+
+  // 30-minute idle timeout — sign out automatically if no user activity
+  const IDLE_MS = 30 * 60 * 1000
+  const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const resetIdleTimer = useCallback(() => {
+    if (idleTimer.current) clearTimeout(idleTimer.current)
+    idleTimer.current = setTimeout(handleLogout, IDLE_MS)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const events = ["mousemove", "mousedown", "keydown", "touchstart", "scroll"]
+    events.forEach(e => window.addEventListener(e, resetIdleTimer, { passive: true }))
+    resetIdleTimer()
+    return () => {
+      events.forEach(e => window.removeEventListener(e, resetIdleTimer))
+      if (idleTimer.current) clearTimeout(idleTimer.current)
+    }
+  }, [resetIdleTimer])
 
   return (
     <main className="flex h-screen flex-col bg-background">

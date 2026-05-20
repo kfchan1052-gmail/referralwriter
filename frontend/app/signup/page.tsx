@@ -149,22 +149,7 @@ export default function SignUpStep1() {
   })
 
   useEffect(() => {
-    const raw = sessionStorage.getItem("signupData")
-    if (!raw) return
-    try {
-      const saved = JSON.parse(raw)
-      setFormData({
-        salutation:   saved.salutation   || "Dr",
-        firstName:    saved.firstName    || "",
-        lastName:     saved.lastName     || "",
-        postNominals: saved.postNominals || "",
-        speciality:   saved.speciality   || "",
-        ahpraNumber:  saved.ahpraNumber  || "",
-        speciality2:  saved.speciality2  || "",
-        ahpraNumber2: saved.ahpraNumber2 || "",
-      })
-      if (saved.speciality2 || saved.ahpraNumber2) setShowSecondSpecialty(true)
-    } catch { /* ignore malformed data */ }
+    sessionStorage.removeItem("signupData")
   }, [])
 
   const update = (field: string, value: string) =>
@@ -206,7 +191,7 @@ export default function SignUpStep1() {
             <form onSubmit={handleSubmit} className="space-y-4" autoComplete="off">
               <div className="grid gap-4 sm:grid-cols-3">
                 <div>
-                  <Label>Salutation</Label>
+                  <Label>Salutation<span className="text-red-500 ml-0.5">*</span></Label>
                   <Select value={formData.salutation} onValueChange={(v) => update("salutation", v)}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -220,13 +205,13 @@ export default function SignUpStep1() {
                   </Select>
                 </div>
                 <div>
-                  <Label htmlFor="firstName">First Name</Label>
+                  <Label htmlFor="firstName">First Name<span className="text-red-500 ml-0.5">*</span></Label>
                   <Input id="firstName" value={formData.firstName}
                     onChange={(e) => update("firstName", e.target.value)}
                     placeholder="First name" required autoComplete="off" />
                 </div>
                 <div>
-                  <Label htmlFor="lastName">Last Name</Label>
+                  <Label htmlFor="lastName">Last Name<span className="text-red-500 ml-0.5">*</span></Label>
                   <Input id="lastName" value={formData.lastName}
                     onChange={(e) => update("lastName", e.target.value)}
                     placeholder="Last name" required autoComplete="off" />
@@ -245,7 +230,7 @@ export default function SignUpStep1() {
                 </div>
                 <div>
                   <div className="flex items-center gap-1 mb-1">
-                    <Label htmlFor="speciality">Specialty</Label>
+                    <Label htmlFor="speciality">Specialty<span className="text-red-500 ml-0.5">*</span></Label>
                     <SpecialtyAliasModal />
                   </div>
                   <Select value={formData.speciality} onValueChange={(v) => update("speciality", v)}>

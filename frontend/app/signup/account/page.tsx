@@ -178,7 +178,7 @@ export default function SignupAccountPage() {
                 <Label htmlFor="email">Email Address</Label>
                 <Input id="email" type="email" value={email}
                   onChange={(e) => { setEmail(e.target.value); setEmailTaken(false) }}
-                  placeholder="you@example.com" required />
+                  placeholder="you@example.com" required autoComplete="off" />
                 <p className="text-xs text-muted-foreground mt-1">This will be your login email</p>
               </div>
 
@@ -187,7 +187,7 @@ export default function SignupAccountPage() {
                 <div className="relative">
                   <Input id="password" type={showPassword ? "text" : "password"} value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Create a password" required className="pr-10" />
+                    placeholder="Create a password" required className="pr-10" autoComplete="new-password" />
                   <button type="button" onClick={() => setShowPassword((s) => !s)} tabIndex={-1}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -201,7 +201,7 @@ export default function SignupAccountPage() {
                 <div className="relative">
                   <Input id="confirmPassword" type={showConfirm ? "text" : "password"} value={confirm}
                     onChange={(e) => setConfirm(e.target.value)}
-                    placeholder="Confirm your password" required className="pr-10" />
+                    placeholder="Confirm your password" required className="pr-10" autoComplete="new-password" />
                   <button type="button" onClick={() => setShowConfirm((s) => !s)} tabIndex={-1}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
                     {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

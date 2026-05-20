@@ -18,10 +18,10 @@ import { API_URL } from "@/lib/config"
 
 // ── Shared field component (matches existing login page style) ────────────────
 function Field({
-  label, id, value, onChange, placeholder, type = "text", required = false, icon,
+  label, id, value, onChange, placeholder, type = "text", required = false, icon, autoComplete,
 }: {
   label: string; id: string; value: string; onChange: (v: string) => void;
-  placeholder?: string; type?: string; required?: boolean; icon?: React.ReactNode;
+  placeholder?: string; type?: string; required?: boolean; icon?: React.ReactNode; autoComplete?: string;
 }) {
   return (
     <div className="space-y-1.5">
@@ -34,6 +34,7 @@ function Field({
           id={id} type={type} value={value}
           onChange={e => onChange(e.target.value)}
           placeholder={placeholder}
+          autoComplete={autoComplete}
           className={`h-10 bg-white border-slate-200 text-slate-800 placeholder:text-slate-400 focus:border-teal-500 rounded-lg text-sm ${icon ? "pl-9" : "pl-3"}`}
         />
       </div>
@@ -99,6 +100,7 @@ function SignInPanel({ onSwitch }: { onSwitch: () => void }) {
         }
       }
 
+      sessionStorage.setItem("lastUserEmail", firebaseUser.email ?? "")
       router.push("/")
     } catch (err) {
       const authErr = err as AuthError
@@ -117,7 +119,7 @@ function SignInPanel({ onSwitch }: { onSwitch: () => void }) {
 
       <div className="space-y-4">
         <Field label="Email" id="fb-email" value={email} onChange={setEmail}
-          placeholder="your@email.com" required type="email" icon={<Mail className="h-4 w-4" />} />
+          placeholder="your@email.com" required type="email" icon={<Mail className="h-4 w-4" />} autoComplete="off" />
 
         <div className="space-y-1.5">
           <Label htmlFor="fb-password" className="text-xs font-medium text-slate-600 uppercase tracking-wide">
@@ -132,6 +134,7 @@ function SignInPanel({ onSwitch }: { onSwitch: () => void }) {
               onChange={e => setPassword(e.target.value)}
               onKeyDown={e => e.key === "Enter" && handleSignIn()}
               placeholder="Enter your password"
+              autoComplete="current-password"
               className="pl-9 pr-10 h-10 bg-white border-slate-200 text-slate-800 placeholder:text-slate-400 focus:border-teal-500 rounded-lg text-sm"
             />
             <button

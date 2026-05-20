@@ -227,7 +227,7 @@ export default function SignupMatchPage() {
                               <Tooltip>
                                 <TooltipTrigger asChild>
                                   <Link
-                                    href="/dispute"
+                                    href="/signup/dispute"
                                     className="flex items-center justify-center gap-1 rounded-md border-2 border-violet-300 bg-white text-violet-700 px-3 py-2 text-sm font-medium hover:bg-violet-50 transition-colors"
                                   >
                                     Dispute ownership
@@ -237,7 +237,7 @@ export default function SignupMatchPage() {
                                 <TooltipContent className="max-w-[280px]">
                                   <p>
                                     If you think this is you and someone else is impersonating your professional health profile, please urgently{" "}
-                                    <Link href="/dispute" className="underline font-medium">alert us</Link>
+                                    <Link href="/signup/dispute" className="underline font-medium">alert us</Link>
                                   </p>
                                 </TooltipContent>
                               </Tooltip>
